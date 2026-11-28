@@ -316,6 +316,8 @@ enum
 
 // per Object
 void setWorldMatrix(Matrix*, float positionScale = 1.0f);
+// World position of the current camera; the GPU sees everything relative to it.
+V3d getCameraWorldOrigin(void);
 int32 setLights(WorldLights *lightData);
 RGBAf getCurrentAmbientLight(void);
 

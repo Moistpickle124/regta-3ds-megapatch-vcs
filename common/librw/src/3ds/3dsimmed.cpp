@@ -73,6 +73,9 @@ Shader        *im2dOverrideShader;
   
 static int32 im3D_vtx_count;
 static Im3DVertex *im3D_vtx;
+/* Subtracted from every Im3D vertex in CPU float32 before it reaches PICA's
+ * float24 transform.  Non-zero only for world-space batches (world == nil). */
+static V3d im3D_origin;
   
 static int32
 primTypeMap[] = {
@@ -414,9 +417,20 @@ void
 im3DTransform(void *vertices, int32 numVertices, Matrix *world, uint32 flags)
 {
 	if(world == nil){
-		static Matrix ident;
-		ident.setIdentity();
-		world = &ident;
+		/* Water, skidmarks, shadows, coronas, glass etc. submit absolute city
+		 * coordinates (often 1000-2000+ units).  With an identity world matrix
+		 * the camera translation is only cancelled inside the float24 shader,
+		 * which rounds to ~0.016-0.03 units there and makes these polygons
+		 * swim as the camera moves.  Instead subtract the camera position from
+		 * each vertex in float32 below and use a world matrix that sits on the
+		 * camera, so setWorldMatrix's camera-relative translation becomes 0. */
+		static Matrix cameraRelative;
+		cameraRelative.setIdentity();
+		im3D_origin = getCameraWorldOrigin();
+		cameraRelative.pos = im3D_origin;
+		world = &cameraRelative;
+	}else{
+		im3D_origin.x = im3D_origin.y = im3D_origin.z = 0.0f;
 	}
 
 	setWorldMatrix(world);
@@ -457,9 +471,9 @@ im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndic
 			u16 *ibuf = (u16*)(storage +
 				IM3D_FRAME_MAX_VERTICES * sizeof(BufferedIm3DVertex));
 		for(i = 0; i < im3D_vtx_count; i++){
-			vbuf[i].x = vtx[i].position.x;
-			vbuf[i].y = vtx[i].position.y;
-			vbuf[i].z = vtx[i].position.z;
+			vbuf[i].x = vtx[i].position.x - im3D_origin.x;
+			vbuf[i].y = vtx[i].position.y - im3D_origin.y;
+			vbuf[i].z = vtx[i].position.z - im3D_origin.z;
 			vbuf[i].w = 1.0f;
 			vbuf[i].r = (float)vtx[i].r / 255.0f;
 			vbuf[i].g = (float)vtx[i].g / 255.0f;
@@ -513,9 +527,9 @@ im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndic
 		C3D_ImmDrawBegin(prim);
 		for(i = 0; i < ni; i++){
 			vi = ind ? ind[i] : i;
-			C3D_ImmSendAttrib(vtx[vi].position.x,
-					  vtx[vi].position.y,
-					  vtx[vi].position.z,
+			C3D_ImmSendAttrib(vtx[vi].position.x - im3D_origin.x,
+					  vtx[vi].position.y - im3D_origin.y,
+					  vtx[vi].position.z - im3D_origin.z,
 					  1.0f);
 			C3D_ImmSendAttrib((float)vtx[vi].r/255.0f,
 					  (float)vtx[vi].g/255.0f,

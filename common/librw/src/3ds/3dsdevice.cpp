@@ -176,6 +176,7 @@ initialiseMaterialState()
 static UniformScene uniformScene;
 static UniformObject uniformObject;
 static V3d cameraWorldOrigin = {0.0f, 0.0f, 0.0f};
+V3d getCameraWorldOrigin(void) { return cameraWorldOrigin; }
 static C3DMaterialState materialState;
 static bool32 ps2Graphics = PS2Graphics3DS::DefaultEnabled;
 static bool32 ps2FogCamera;
