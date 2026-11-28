@@ -32,7 +32,7 @@ namespace c3d {
      Or do we just split the frame after rendering?
    */
 
-static Matrix boneMatrices[64];
+static Matrix boneMatrices[64]; // MAX_SKIN_BONES
 static Shader *skinTextureShader;
 
 /* Geometry is shared by every instance of a ped model, but 3DS skinning is
@@ -52,6 +52,27 @@ static SkinFrameBuffer skinFrameBuffers[NUM_SKIN_FRAME_BUFFERS];
 static int32 numSkinFrameBuffersUsed;
 static size_t skinFrameBufferBytes;
 
+/* Once the per-draw pool is exhausted the geometry's own buffer is the last
+ * resort.  It may be written only once per frame: a second ped of the same
+ * model would overwrite vertices the GPU has not read yet, which shows up as
+ * torn or jumping triangles in crowded scenes.  Remember which geometries
+ * already used their shared buffer this frame and skip repeat draws. */
+enum { MAX_SHARED_SKIN_USES = 64 };
+static const InstanceDataHeader *sharedSkinUses[MAX_SHARED_SKIN_USES];
+static int32 numSharedSkinUses;
+
+static bool
+claimSharedSkinBuffer(const InstanceDataHeader *header)
+{
+	for(int32 i = 0; i < numSharedSkinUses; i++)
+		if(sharedSkinUses[i] == header)
+			return false;
+	if(numSharedSkinUses >= MAX_SHARED_SKIN_USES)
+		return false;
+	sharedSkinUses[numSharedSkinUses++] = header;
+	return true;
+}
+
 #ifdef RESTORIES_3DS_BUILD
 /* LCS cutscene actors use 53-bone meshes of up to about 60 KiB each.  They are
  * streamed at the point where linear memory is tightest, so the general pool's
@@ -70,6 +91,7 @@ void
 resetSkinFrameBuffers(void)
 {
 	numSkinFrameBuffersUsed = 0;
+	numSharedSkinUses = 0;
 #ifdef RESTORIES_3DS_BUILD
 	numLcsCgSkinBuffersUsed = 0;
 #endif
@@ -235,6 +257,8 @@ transformGeometry(Atomic *atomic, InstanceDataHeader *header, uint8 *dst)
 	}
 }
 
+enum { MAX_SKIN_BONES = 64 };
+
 static void
 uploadSkinMatrices(Atomic *atomic)
 {
@@ -282,12 +306,19 @@ skinRenderCB(Atomic *atomic, InstanceDataHeader *header)
 
 	size_t bufferSize = header->totalNumVertex * header->stride;
 	uint8 *sharedBuffer = header->vertexBuffer;
-#ifdef RE3_3DS_BUILD
-	/* GTA III's ordinary peds are rigid limb atomics rather than skinned
-	 * geometry.  Keep the original low-memory path for the few skin atomics
-	 * which can occur in re3; the visible ped fix belongs in PedModelInfo. */
-	uint8 *frameBuffer = sharedBuffer;
-#else
+	{
+		/* The bone palette is a fixed 64 entries; never index past it. */
+		Skin *boneSkin = Skin::get(atomic->geometry);
+		HAnimHierarchy *boneHier = Skin::getHierarchy(atomic);
+		if(boneSkin->numBones > MAX_SKIN_BONES ||
+		   (boneHier && boneHier->numNodes > MAX_SKIN_BONES))
+			return;
+	}
+
+	/* GTA III's ordinary peds are rigid limb atomics, so its few skinned
+	 * atomics (cutscene actors) only grow the lazily allocated pool slightly.
+	 * They used to share one buffer with a non-waiting C3D_FrameSplit, which
+	 * let the next actor overwrite vertices still queued for the GPU. */
 	uint8 *frameBuffer = nil;
 #ifdef RESTORIES_3DS_BUILD
 	Skin *skin = Skin::get(atomic->geometry);
@@ -296,9 +327,11 @@ skinRenderCB(Atomic *atomic, InstanceDataHeader *header)
 #endif
 	if(frameBuffer == nil)
 		frameBuffer = acquireSkinFrameBuffer(bufferSize);
-	if(frameBuffer == nil)
+	if(frameBuffer == nil){
+		if(!claimSharedSkinBuffer(header))
+			return;	// skipping one overflow ped beats tearing a visible one
 		frameBuffer = sharedBuffer;
-#endif
+	}
 
 	uploadSkinMatrices(atomic);
 	transformGeometry(atomic, header, frameBuffer);
@@ -350,9 +383,6 @@ skinRenderCB(Atomic *atomic, InstanceDataHeader *header)
 	 * into the command buffer. */
 	header->vertexBuffer = sharedBuffer;
 	header->vbo.buffers[0].offset = sharedOffset;
-#ifdef RE3_3DS_BUILD
-	C3D_FrameSplit(0);
-#endif
 }
   
 static void*
