@@ -144,11 +144,32 @@ enum ProfileDrawClass
 	PROFILE_DRAW_IM3D
 };
 
-inline uint64 profileTimerStart(void) { return 0; }
-inline void profileRecordLogicFrame(uint64) {}
-inline void profileRecordGameplay(uint64) {}
-inline void profileRecordAudio(uint64) {}
-inline void profileRecordStreaming(uint64) {}
+/* Frame profiler.  Off unless <game data dir>/perf_log.on exists on the SD
+ * card; then one line per second goes to <game data dir>/perf_log.txt.
+ * Disabled cost is one predictable branch per hook. */
+extern bool gFrameProfileOn;
+extern uint32 gProfileDraws[5], gProfileVerts[5];
+enum ProfileZone
+{
+	PROFILE_ZONE_LOGIC,       // whole game frame (ProfileLogicFrameScope)
+	PROFILE_ZONE_GAMEPLAY,    // CGame::Process
+	PROFILE_ZONE_AUDIO,       // DMAudio.Service
+	PROFILE_ZONE_STREAMING,   // streaming update
+	PROFILE_ZONE_BEGIN_WAIT,  // C3D_FrameBegin (vblank + GPU idle waits)
+	PROFILE_ZONE_FRAME_END,   // C3D_FrameEnd (cache flush + GPU kick)
+	PROFILE_ZONE_PPF_WAIT,    // display transfer waits
+	PROFILE_ZONE_PACE_SLEEP,  // stereo cadence sleep
+	PROFILE_ZONE_SKIN,        // CPU skinning
+	PROFILE_ZONE_COUNT
+};
+void profileAddZone(ProfileZone zone, uint64 startTick);
+void profileCount(int which);  // 0 skin overflow skipped, 1 near plane clamped
+inline uint64 profileTimerStart(void) { return gFrameProfileOn ? svcGetSystemTick() : 0; }
+inline void profileRecordLogicFrame(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_LOGIC, t); }
+inline void profileRecordGameplay(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_GAMEPLAY, t); }
+inline void profileRecordAudio(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_AUDIO, t); }
+inline void profileRecordStreaming(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_STREAMING, t); }
+inline void profileRecordZone(ProfileZone z, uint64 t) { if(t) profileAddZone(z, t); }
 void closeFrameProfileLog(void);
 struct ProfileLogicFrameScope
 {

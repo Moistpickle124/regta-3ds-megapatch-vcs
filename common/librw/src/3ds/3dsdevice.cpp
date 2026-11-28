@@ -177,6 +177,7 @@ static UniformScene uniformScene;
 static UniformObject uniformObject;
 static V3d cameraWorldOrigin = {0.0f, 0.0f, 0.0f};
 V3d getCameraWorldOrigin(void) { return cameraWorldOrigin; }
+static void profileFramePresented(void);
 static C3DMaterialState materialState;
 static bool32 ps2Graphics = PS2Graphics3DS::DefaultEnabled;
 static bool32 ps2FogCamera;
@@ -1867,7 +1868,9 @@ beginUpdate(Camera *cam)
 	// 3D: omit the fresh-VBlank wait before each camera submission.
 	// Flag 0 still waits for GPU completion before reusing dynamic buffers.
 	// 2D, transfer completion and paired eye presentation remain unchanged.
+	const uint64 profileBegin = profileTimerStart();
 	C3D_FrameBegin(stereoControlsActive() ? 0 : C3D_FRAME_SYNCDRAW);
+	profileRecordZone(PROFILE_ZONE_BEGIN_WAIT, profileBegin);
 	resetVertexLayoutCache();
 	/* The previous frame is now finished, so CPU-skinned instance buffers can
 	 * safely be reused without one ped overwriting another ped's queued draw. */
@@ -1906,6 +1909,8 @@ beginUpdate(Camera *cam)
 	float32 far   = cam->farPlane;
 	float32 near  = cam->projection == Camera::PERSPECTIVE ?
 		gpuNearPlane(cam->nearPlane) : cam->nearPlane;
+	if(near != cam->nearPlane)
+		profileCount(1);
 	float32 invwx = 1.0f/cam->viewWindow.x;
 	float32 invwy = 1.0f/cam->viewWindow.y;
 	float32 invz  = -1.0f/(cam->farPlane-cam->nearPlane);
@@ -1962,7 +1967,9 @@ beginUpdate(Camera *cam)
 static void
 endUpdate(Camera *cam)
 {
+	const uint64 profileEnd = profileTimerStart();
 	C3D_FrameEnd(0);
+	profileRecordZone(PROFILE_ZONE_FRAME_END, profileEnd);
 }
 
 static void
@@ -2042,13 +2049,17 @@ showRaster(Raster *raster, uint32 flags)
 			   scr_ptr, scr_dim,
 			   DISPLAY_TRANSFER_FLAGS);
 
+	uint64 profilePpf = profileTimerStart();
 	gspWaitForPPF();
+	profileRecordZone(PROFILE_ZONE_PPF_WAIT, profilePpf);
 	if(presentStereo){
 		u32 *fboRight = (u32*)natras->stereoFbo->colorBuf;
 		u32 *screenRight = (u32*)gfxGetFramebuffer(GFX_TOP, GFX_RIGHT, NULL, NULL);
 		GX_DisplayTransfer(fboRight, fbo_dim, screenRight, scr_dim,
 		                   DISPLAY_TRANSFER_FLAGS_RGB8);
+		profilePpf = profileTimerStart();
 		gspWaitForPPF();
+		profileRecordZone(PROFILE_ZONE_PPF_WAIT, profilePpf);
 	}
 	// The lower camera is presented first. Swap only screens which received a
 	// new transfer, so a throttled lower camera retains its last complete frame.
@@ -2060,8 +2071,11 @@ showRaster(Raster *raster, uint32 flags)
 		// immediately afterwards. Never accumulate a catch-up deadline.
 		const uint64 delay=stereoPresentationCadence.delay(svcGetSystemTick(),
 			(uint64)SYSCLOCK_ARM11/30,presentStereo);
-		if(delay)
+		if(delay){
+			const uint64 profilePace = profileTimerStart();
 			svcSleepThread((int64)(delay*1000000000ULL/(uint64)SYSCLOCK_ARM11));
+			profileRecordZone(PROFILE_ZONE_PACE_SLEEP, profilePace);
+		}
 		/* hasStereo must follow the frame we just transferred.  Passing false
 		 * makes GSP present the left framebuffer to both eyes even though the
 		 * right-eye image was rendered and copied successfully. */
@@ -2070,6 +2084,7 @@ showRaster(Raster *raster, uint32 flags)
 			gfxScreenSwapBuffers(GFX_BOTTOM, false);
 		bottomPresentedThisFrame = false;
 		stereoPresentationCadence.presented(svcGetSystemTick(),presentStereo);
+		profileFramePresented();
 	}
 }
 
@@ -2171,9 +2186,131 @@ closeC3D(void)
 	return 1;
 }
 
+/* ---- frame profiler (see rw3ds.h) ---- */
+bool gFrameProfileOn;
+uint32 gProfileDraws[5], gProfileVerts[5];
+static uint64 profileZoneTicks[PROFILE_ZONE_COUNT];
+static uint32 profileCounters[2];
+static FILE *profileLog;
+static bool profileChecked;
+static uint32 profileFrames, profileFrameNumber, profileLateFrames;
+static uint64 profileWindowStart, profileLastPresent, profileMaxFrame;
+static float profileGpuMs, profileCpuMs, profileCmdBuf;
+
+#if defined(RE3_3DS_BUILD)
+#define PROFILE_DIR "sdmc:/3ds/re3/"
+#elif defined(RESTORIES_3DS_BUILD)
+#define PROFILE_DIR "sdmc:/3ds/relcs/"
+#else
+#define PROFILE_DIR "sdmc:/3ds/miami/"
+#endif
+
+void
+profileAddZone(ProfileZone zone, uint64 startTick)
+{
+	profileZoneTicks[zone] += svcGetSystemTick() - startTick;
+}
+
+void
+profileCount(int which)
+{
+	if(gFrameProfileOn)
+		profileCounters[which]++;
+}
+
+static inline float
+profileTicksToMs(uint64 ticks)
+{
+	return (float)ticks * (1000.0f / (float)SYSCLOCK_ARM11);
+}
+
+static void
+profileCheckEnabled(void)
+{
+	profileChecked = true;
+	FILE *flag = fopen(PROFILE_DIR "perf_log.on", "rb");
+	if(flag == nil)
+		return;
+	fclose(flag);
+	profileLog = fopen(PROFILE_DIR "perf_log.txt", "w");
+	if(profileLog == nil)
+		return;
+	fprintf(profileLog, "perf log, built " __DATE__ " " __TIME__
+		"; ms values are per-frame averages over ~1 s\n");
+	fflush(profileLog);
+	gFrameProfileOn = true;
+	profileWindowStart = profileLastPresent = svcGetSystemTick();
+}
+
+/* Called once per presented top-screen frame, after the swap. */
+static void
+profileFramePresented(void)
+{
+	if(!profileChecked)
+		profileCheckEnabled();
+	if(!gFrameProfileOn)
+		return;
+	const uint64 now = svcGetSystemTick();
+	const uint64 frameTicks = now - profileLastPresent;
+	profileLastPresent = now;
+	if(frameTicks > profileMaxFrame)
+		profileMaxFrame = frameTicks;
+	if(profileTicksToMs(frameTicks) > 36.0f)
+		profileLateFrames++;
+	profileGpuMs += C3D_GetDrawingTime();
+	profileCpuMs += C3D_GetProcessingTime();
+	const float cmd = C3D_GetCmdBufUsage();
+	if(cmd > profileCmdBuf)
+		profileCmdBuf = cmd;
+	profileFrames++;
+	profileFrameNumber++;
+	if(now - profileWindowStart < (uint64)SYSCLOCK_ARM11)
+		return;
+
+	const float n = (float)profileFrames;
+	const float windowMs = profileTicksToMs(now - profileWindowStart);
+	float z[PROFILE_ZONE_COUNT];
+	for(int i = 0; i < PROFILE_ZONE_COUNT; i++)
+		z[i] = profileTicksToMs(profileZoneTicks[i]) / n;
+	fprintf(profileLog,
+		"f %6lu %4.1ffps frame %4.1f max %4.1fms late>36ms %lu | "
+		"logic %4.1f (game %4.1f audio %4.1f stream %4.1f skin %4.1f) "
+		"beginwait %4.1f end %4.1f ppf %4.1f pace %4.1f | "
+		"gpu %4.1f c3dcpu %4.1f cmdbuf %2.0f%% | "
+		"draws world %lu skin %lu matfx %lu im2d %lu im3d %lu verts %lu | "
+		"skinskip %lu nearclamp %lu linfree %luK\n",
+		(unsigned long)profileFrameNumber, n * 1000.0f / windowMs, windowMs / n,
+		profileTicksToMs(profileMaxFrame), (unsigned long)profileLateFrames,
+		z[PROFILE_ZONE_LOGIC], z[PROFILE_ZONE_GAMEPLAY], z[PROFILE_ZONE_AUDIO],
+		z[PROFILE_ZONE_STREAMING], z[PROFILE_ZONE_SKIN],
+		z[PROFILE_ZONE_BEGIN_WAIT], z[PROFILE_ZONE_FRAME_END],
+		z[PROFILE_ZONE_PPF_WAIT], z[PROFILE_ZONE_PACE_SLEEP],
+		profileGpuMs / n, profileCpuMs / n, profileCmdBuf * 100.0f,
+		(unsigned long)(gProfileDraws[0] / profileFrames), (unsigned long)(gProfileDraws[1] / profileFrames),
+		(unsigned long)(gProfileDraws[2] / profileFrames), (unsigned long)(gProfileDraws[3] / profileFrames),
+		(unsigned long)(gProfileDraws[4] / profileFrames),
+		(unsigned long)((gProfileVerts[0] + gProfileVerts[1] + gProfileVerts[2] +
+		                 gProfileVerts[3] + gProfileVerts[4]) / profileFrames),
+		(unsigned long)profileCounters[0], (unsigned long)profileCounters[1],
+		(unsigned long)(linearSpaceFree() >> 10));
+	fflush(profileLog);
+
+	memset(profileZoneTicks, 0, sizeof(profileZoneTicks));
+	memset(gProfileDraws, 0, sizeof(gProfileDraws));
+	memset(gProfileVerts, 0, sizeof(gProfileVerts));
+	memset(profileCounters, 0, sizeof(profileCounters));
+	profileFrames = profileLateFrames = 0;
+	profileMaxFrame = 0;
+	profileGpuMs = profileCpuMs = profileCmdBuf = 0.0f;
+	profileWindowStart = now;
+}
+
 void
 closeFrameProfileLog(void)
 {
+	/* HOME/suspend: flush what we have; the file stays open for resume. */
+	if(profileLog)
+		fflush(profileLog);
 }
 
 static int

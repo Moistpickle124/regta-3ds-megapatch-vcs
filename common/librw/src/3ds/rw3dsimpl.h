@@ -1,6 +1,12 @@
 namespace rw {
 namespace c3d {
-inline void profileRecordDraw(uint32, ProfileDrawClass) {}
+inline void profileRecordDraw(uint32 verts, ProfileDrawClass cls)
+{
+	if(gFrameProfileOn){
+		gProfileDraws[cls]++;
+		gProfileVerts[cls] += verts;
+	}
+}
 
 #ifdef RW_3DS
 

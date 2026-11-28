@@ -328,14 +328,18 @@ skinRenderCB(Atomic *atomic, InstanceDataHeader *header)
 	if(frameBuffer == nil)
 		frameBuffer = acquireSkinFrameBuffer(bufferSize);
 	if(frameBuffer == nil){
-		if(!claimSharedSkinBuffer(header))
+		if(!claimSharedSkinBuffer(header)){
+			profileCount(0);
 			return;	// skipping one overflow ped beats tearing a visible one
+		}
 		frameBuffer = sharedBuffer;
 	}
 
+	const uint64 profileSkin = profileTimerStart();
 	uploadSkinMatrices(atomic);
 	transformGeometry(atomic, header, frameBuffer);
 	GSPGPU_FlushDataCache(frameBuffer, bufferSize);
+	profileRecordZone(PROFILE_ZONE_SKIN, profileSkin);
 	header->vertexBuffer = frameBuffer;
 	// The layout and stride have not changed, only the per-instance address.
 	// Keep the original binding for the next instance/destruction.
