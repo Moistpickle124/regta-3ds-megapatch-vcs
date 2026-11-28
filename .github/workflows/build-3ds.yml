@@ -14,7 +14,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: devkitpro/devkitarm:20200730
     strategy:
       fail-fast: false
       matrix:
@@ -29,15 +28,13 @@ jobs:
           case " $games " in *" ${{ matrix.game }} "*) echo "run=1" >> "$GITHUB_OUTPUT" ;; *) echo "run=0" >> "$GITHUB_OUTPUT" ;; esac
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == '1'
-      - name: Toolchain version
+      - name: Build ${{ matrix.game }} in r55 container
         if: steps.want.outputs.run == '1'
+        # The 2020 image's glibc is too old for the Node-based actions, so only
+        # the compile runs inside it; checkout and upload run on the host.
         run: |
-          "$DEVKITARM/bin/arm-none-eabi-gcc" --version | head -1
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Build ${{ matrix.game }}
-        if: steps.want.outputs.run == '1'
-        shell: bash
-        run: ./scripts/build.sh ${{ matrix.game }}
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src devkitpro/devkitarm:20200730 \
+            bash -c 'git config --global --add safe.directory /src; "$DEVKITARM/bin/arm-none-eabi-gcc" --version | head -1; ./scripts/build.sh ${{ matrix.game }}'
       - name: Upload 3DSX
         if: steps.want.outputs.run == '1'
         uses: actions/upload-artifact@v4
