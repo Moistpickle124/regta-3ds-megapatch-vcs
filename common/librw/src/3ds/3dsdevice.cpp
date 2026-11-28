@@ -1904,7 +1904,8 @@ beginUpdate(Camera *cam)
 
 	// Projection Matrix
 	float32 far   = cam->farPlane;
-	float32 near  = cam->nearPlane;
+	float32 near  = cam->projection == Camera::PERSPECTIVE ?
+		gpuNearPlane(cam->nearPlane) : cam->nearPlane;
 	float32 invwx = 1.0f/cam->viewWindow.x;
 	float32 invwy = 1.0f/cam->viewWindow.y;
 	float32 invz  = -1.0f/(cam->farPlane-cam->nearPlane);

@@ -318,6 +318,14 @@ enum
 void setWorldMatrix(Matrix*, float positionScale = 1.0f);
 // World position of the current camera; the GPU sees everything relative to it.
 V3d getCameraWorldOrigin(void);
+/* Near plane actually used for the GPU projection.  Game cameras drop to 0.05
+ * (collision cams) and presets to 0.01; with a 24-bit depth buffer resolution
+ * falls off as depth^2 / near, so those values make distant coplanar faces
+ * z-fight.  Game-side culling keeps the camera's own value. */
+static const float32 MIN_GPU_NEAR_PLANE = 0.1f;
+inline float32 gpuNearPlane(float32 cameraNear) {
+	return cameraNear < MIN_GPU_NEAR_PLANE ? MIN_GPU_NEAR_PLANE : cameraNear;
+}
 int32 setLights(WorldLights *lightData);
 RGBAf getCurrentAmbientLight(void);
 

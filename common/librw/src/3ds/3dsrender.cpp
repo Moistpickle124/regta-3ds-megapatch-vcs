@@ -200,7 +200,7 @@ vehicleDecalDepthOffset(Atomic *atomic)
 	Camera *camera = (Camera*)engine->currentCamera;
 	if(camera == nil || camera->projection != Camera::PERSPECTIVE)
 		return 0.0f;
-	const float near = camera->nearPlane, far = camera->farPlane;
+	const float near = gpuNearPlane(camera->nearPlane), far = camera->farPlane;
 	if(!(near > 0.0f && far > near)) return 0.0f;
 	const Matrix &view = *camera->getFrame()->getLTM();
 	const Sphere &bounds = *atomic->getWorldBoundingSphere();
@@ -213,8 +213,13 @@ vehicleDecalDepthOffset(Atomic *atomic)
 	// camera to 0.003 world units, including both eye projections, whose Z is
 	// identical. Do not add a minimum depth/pixel bias at long distances.
 	const float a = near * far / (far - near);
-	return a * VEHICLE_DECAL_MAX_VIEW_OFFSET /
+	const float offset = a * VEHICLE_DECAL_MAX_VIEW_OFFSET /
 		(depth * (depth - VEHICLE_DECAL_MAX_VIEW_OFFSET));
+	// Below about two steps of the 24-bit depth buffer the bias rounds away and
+	// distant decals flicker.  Two steps stay sub-pixel in world terms (a few
+	// cm at 300 units), so this does not reintroduce visible displacement.
+	const float minOffset = 2.0f / 16777216.0f;
+	return offset > minOffset ? offset : minOffset;
 }
 
 void
