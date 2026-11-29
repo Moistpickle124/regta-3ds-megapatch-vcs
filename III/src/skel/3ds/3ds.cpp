@@ -656,7 +656,11 @@ stateMachine()
 		ms = (float)CTimer::GetCurrentTimeInCycles() /
 		     (float)CTimer::GetCyclesPerMillisecond();
 		if(RwInitialised){
-			const float frameMs = 1000.0f / (float)RsGlobal.maxFPS;
+			/* Whole refreshes (59.83 Hz): 30 fps is 33.43 ms, not 33.33, so the
+			 * limiter does not drift against the vblank-latched swaps. */
+			const float refreshMs = 1000.0f / 59.8261f;
+			const float frameMs = refreshMs *
+				(float)(int)(59.8261f / (float)RsGlobal.maxFPS + 0.5f);
 			if (rw::c3d::consumeStereoRenderRetry(ms) || !CMenuManager::m_PrefsFrameLimiter ||
 			    frameMs < ms)
 				RsEventHandler(rsIDLE, (void*)TRUE);

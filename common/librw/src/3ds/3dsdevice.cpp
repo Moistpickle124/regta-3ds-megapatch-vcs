@@ -214,6 +214,7 @@ static bool c3dFrameOpen;       // C3D_FrameBegin called, C3D_FrameEnd not yet
 static bool c3dCameraActive;    // between beginUpdate and endUpdate
 static int32 frameGroupDepth;     // nested groups (LCS reflections inside a frame)
 static int8 legacyPacing = -1;  // -1 unchecked
+static u32 lastFrameBeginVBlank;
 
 static bool
 useLegacyPacing(void)
@@ -1974,7 +1975,18 @@ beginUpdate(Camera *cam)
 		endC3DFrame();	// left open by a group with no presentation after it
 	if(!c3dFrameOpen){
 		const uint64 profileBegin = profileTimerStart();
-		C3D_FrameBegin(stereoControlsActive() ? 0 : C3D_FRAME_SYNCDRAW);
+		/* SYNCDRAW waits for the *next* vblank wherever rendering happens to
+		 * start inside the game frame, wasting up to a refresh of CPU time and
+		 * pushing ~33 ms frames to 50 ms.  With the new pacing, swaps latch at
+		 * vblank anyway and the 30 fps limiter sets the cadence, so only wait
+		 * when no vblank has passed since the previous frame began (keeps
+		 * menus, which have no limiter, at 60). */
+		u8 beginFlags = stereoControlsActive() ? 0 : C3D_FRAME_SYNCDRAW;
+		if(beginFlags && !useLegacyPacing() &&
+		   C3D_FrameCounter(0) != lastFrameBeginVBlank)
+			beginFlags = 0;
+		C3D_FrameBegin(beginFlags);
+		lastFrameBeginVBlank = C3D_FrameCounter(0);
 		profileRecordZone(PROFILE_ZONE_BEGIN_WAIT, profileBegin);
 		c3dFrameOpen = true;
 		// FrameBegin waited for the GPU queue: nothing still reads freed memory.
@@ -2166,6 +2178,13 @@ showRaster(Raster *raster, uint32 flags)
 	 * returns to game logic while the GPU finishes, instead of blocking on
 	 * PPF; the next C3D_FrameBegin waits for the GPU and the swap. */
 	if(!presentStereo && c3dFrameOpen && !c3dCameraActive && asyncPresentEnabled()){
+		/* The previous swap latches at the next vblank; until then the buffer
+		 * this transfer writes may still be on screen.  Normally a vblank has
+		 * long passed, so this costs nothing. */
+		if(!bottomScreen)
+			for(int guard = 0; guard < 2 &&
+			    C3D_FrameCounter(0) == C3D_LastSwapFrameCounter(); guard++)
+				gspWaitForVBlank();
 		C3D_FrameSplit(0);
 		GX_DisplayTransfer(fbo_ptr, fbo_dim, scr_ptr, scr_dim,
 		                   DISPLAY_TRANSFER_FLAGS);

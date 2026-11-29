@@ -13,6 +13,7 @@ static bool needSwapTop, needSwapBot, isTopStereo;
 static float framerate = 60.0f;
 static float framerateCounter[2] = { 60.0f, 60.0f };
 static u32 frameCounter[2];
+static volatile u32 lastSwapFrameCounter;
 static void (* frameEndCb)(void*);
 static void* frameEndCbData;
 
@@ -63,6 +64,7 @@ static void onQueueFinish(gxCmdQueue_s* queue)
 		{
 			gfxScreenSwapBuffers(GFX_TOP, isTopStereo);
 			needSwapTop = false;
+			lastSwapFrameCounter = frameCounter[0];
 		}
 		if (needSwapBot)
 		{
@@ -254,6 +256,14 @@ void C3D_FrameQueueSwap(bool top, bool bottom)
 	if (!inFrame) return;
 	if (top) needSwapTop = true;
 	if (bottom) needSwapBot = true;
+}
+
+// REGTA: VBlank0 counter value when the last queued top swap was requested.
+// The swap only takes effect at the next vblank; until then the new back
+// buffer is still on screen.
+u32 C3D_LastSwapFrameCounter(void)
+{
+	return lastSwapFrameCounter;
 }
 
 void C3D_FrameEndHook(void (* hook)(void*), void* param)
