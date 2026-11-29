@@ -1083,9 +1083,11 @@ INITSAVEBUF
 	WriteSaveHeader(buf, 'R', 'D', 'R', '\0', *size - SAVE_HEADER_SIZE);
 
 #ifdef MAP_ENHANCEMENTS
+	bool bWaypointDeleted = false;
 	if (TargetMarkerId != -1) {
 		ClearBlip(TargetMarkerId);
 		TargetMarkerId = -1;
+		bWaypointDeleted = true;
 	}
 #endif
 
@@ -1109,6 +1111,12 @@ INITSAVEBUF
 
 		SkipSaveBuf(buf, sizeof(sRadarTraceSave));
 	}
+
+#ifdef MAP_ENHANCEMENTS
+	// Keep the player's waypoint after saving (it is not written to the save).
+	if(bWaypointDeleted)
+		ToggleTargetMarker(TargetMarkerPos.x, TargetMarkerPos.y);
+#endif
 
 VALIDATESAVEBUF(*size);
 }

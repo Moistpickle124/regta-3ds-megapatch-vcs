@@ -2,7 +2,7 @@
 
 #if defined(_3DS) && defined(ENABLE_3DS_BOTTOM_RADAR) && defined(MAP_ENHANCEMENTS)
 
-#include <3ds.h>
+#include "../../../common/3ds/BottomTouchMap.h"
 #include "BottomMap3DS.h"
 #include "Radar.h"
 #include "Sprite2d.h"
@@ -21,27 +21,14 @@ extern CVector2D vec2DRadarOrigin;
 
 namespace BottomMap3DS
 {
+using namespace BottomTouchMap;
 
-/* ---- layout (lower screen pixels, 320x240) ---- */
-static const CRect kMapButton(246.0f, 220.0f, 314.0f, 238.0f);  // radar rail
-static const CRect kCloseButton(282.0f, 4.0f, 316.0f, 30.0f);
-static const CRect kZoomInButton(282.0f, 36.0f, 316.0f, 62.0f);
-static const CRect kZoomOutButton(282.0f, 68.0f, 316.0f, 94.0f);
-static const CRect kCentreButton(282.0f, 100.0f, 316.0f, 126.0f);
-static const CRect kClearButton(282.0f, 132.0f, 316.0f, 158.0f);
-static const float kPixelsPerUnit = 120.0f;  // one radar unit
-static const float kMinRange = 60.0f, kMaxRange = 2000.0f, kDefaultRange = 450.0f;
-static const int kTapSlop = 6;
+/* Vice City spans roughly x -2400..1600, y -2000..2000. */
+static const float kWorldMinX = -2400.0f, kWorldMaxX = 1600.0f;
+static const float kWorldMinY = -2000.0f, kWorldMaxY = 2000.0f;
 
-enum Button { BUTTON_NONE, BUTTON_MAP, BUTTON_CLOSE, BUTTON_ZOOM_IN, BUTTON_ZOOM_OUT,
-              BUTTON_CENTRE, BUTTON_CLEAR };
-
-static bool sOpen;
-static CVector2D sCentre;
-static float sRange = kDefaultRange;
-static bool sTouching, sDragging, sConsumingPress;
-static Button sPressed = BUTTON_NONE;
-static touchPosition sStart, sLast;
+static State sMap;
+static bool sMapInit;
 
 /* Label shown after tapping a blip. */
 static wchar sLabel[64];
@@ -56,11 +43,18 @@ static CVector sRouteTarget;
 static CVector sRouteFrom;
 static uint32 sRouteTime;
 static uint32 sRouteFrame = ~0u;
+static bool sRouteToWaypoint;     // else to a mission blip
+static CRGBA sRouteColour(255, 105, 190, 230);
+static CVector sRouteGoal;        // current route target (for the status strip)
 
-static bool
-Inside(const CRect &r, const touchPosition &t)
+static State &
+Map(void)
 {
-	return t.px >= r.left && t.px < r.right && t.py >= r.top && t.py < r.bottom;
+	if(!sMapInit){
+		Init(sMap, kWorldMinX, kWorldMaxX, kWorldMinY, kWorldMaxY);
+		sMapInit = true;
+	}
+	return sMap;
 }
 
 static bool
@@ -74,15 +68,13 @@ CanShow(void)
 bool
 IsOpen(void)
 {
-	return sOpen && CanShow();
+	return Map().open && CanShow();
 }
 
 void
 Close(void)
 {
-	sOpen = false;
-	sTouching = sDragging = false;
-	sPressed = BUTTON_NONE;
+	BottomTouchMap::Close(Map());
 }
 
 static bool
@@ -115,23 +107,8 @@ SetWaypoint(float x, float y)
 	sRouteTime = 0;	// recompute now
 }
 
-/* ---- coordinate helpers for the open map (north up) ---- */
-static CVector2D
-ScreenToWorld(float sx, float sy)
-{
-	return CVector2D(sCentre.x + (sx - 160.0f) / kPixelsPerUnit * sRange,
-	                 sCentre.y + (120.0f - sy) / kPixelsPerUnit * sRange);
-}
-
-static CVector2D
-WorldToScreen(const CVector2D &w)
-{
-	return CVector2D(160.0f + (w.x - sCentre.x) / sRange * kPixelsPerUnit,
-	                 120.0f - (w.y - sCentre.y) / sRange * kPixelsPerUnit);
-}
-
 static bool
-BlipWorldPosition(int i, CVector2D &out)
+BlipWorldPosition3D(int i, CVector &out)
 {
 	const sRadarTrace &t = CRadar::ms_RadarTrace[i];
 	CEntity *e = nil;
@@ -141,14 +118,24 @@ BlipWorldPosition(int i, CVector2D &out)
 	case BLIP_OBJECT: e = CPools::GetObjectPool()->GetAt(t.m_nEntityHandle); break;
 	case BLIP_COORD:
 	case BLIP_CONTACT_POINT:
-		out = CVector2D(t.m_vec2DPos.x, t.m_vec2DPos.y);
+		out = t.m_vecPos;
 		return true;
 	default:
 		return false;
 	}
 	if(e == nil)
 		return false;
-	out = CVector2D(e->GetPosition());
+	out = e->GetPosition();
+	return true;
+}
+
+static bool
+BlipWorldPosition(int i, CVector2D &out)
+{
+	CVector p;
+	if(!BlipWorldPosition3D(i, p))
+		return false;
+	out = CVector2D(p);
 	return true;
 }
 
@@ -169,6 +156,14 @@ ShowLabel(const wchar *text, float distance)
 	sLabelUntil = CTimer::GetTimeInMilliseconds() + 3000;
 }
 
+static void
+ShowAsciiLabel(const char *text, float distance)
+{
+	wchar w[40];
+	AsciiToUnicode(text, w);
+	ShowLabel(w, distance);
+}
+
 static float
 DistanceFromPlayer(const CVector2D &w)
 {
@@ -178,6 +173,7 @@ DistanceFromPlayer(const CVector2D &w)
 static void
 HandleTap(float sx, float sy)
 {
+	const State &m = Map();
 	// Nearest blip within 12 px.
 	int best = -1;
 	float bestDist = 12.0f * 12.0f;
@@ -189,8 +185,9 @@ HandleTap(float sx, float sy)
 		CVector2D w;
 		if(!BlipWorldPosition(i, w))
 			continue;
-		CVector2D s = WorldToScreen(w);
-		float d = (s.x - sx) * (s.x - sx) + (s.y - sy) * (s.y - sy);
+		float bx, by;
+		WorldToScreen(m, w.x, w.y, bx, by);
+		const float d = (bx - sx) * (bx - sx) + (by - sy) * (by - sy);
 		if(d < bestDist){
 			bestDist = d;
 			best = i;
@@ -201,9 +198,7 @@ HandleTap(float sx, float sy)
 		CRadar::GetActualBlipArrayIndex(CRadar::TargetMarkerId) : -1;
 	if(best != -1 && best == waypointIndex){
 		ClearWaypoint();	// tapping the waypoint removes it
-		wchar t[24];
-		AsciiToUnicode("Waypoint removed", t);
-		ShowLabel(t, -1.0f);
+		ShowAsciiLabel("Waypoint removed", -1.0f);
 		return;
 	}
 	if(best != -1){
@@ -218,108 +213,81 @@ HandleTap(float sx, float sy)
 		return;
 	}
 
-	CVector2D w = ScreenToWorld(sx, sy);
-	if(w.x < -2400.0f || w.x > 1600.0f || w.y < -2000.0f || w.y > 2000.0f)
+	float wx, wy;
+	ScreenToWorld(m, sx, sy, wx, wy);
+	if(wx < kWorldMinX || wx > kWorldMaxX || wy < kWorldMinY || wy > kWorldMaxY)
 		return;	// outside the map
-	SetWaypoint(w.x, w.y);
-	wchar t[24];
-	AsciiToUnicode("Waypoint", t);
-	ShowLabel(t, DistanceFromPlayer(w));
-}
-
-static void
-Press(Button b)
-{
-	switch(b){
-	case BUTTON_MAP:
-		sOpen = true;
-		sCentre = CVector2D(FindPlayerCoors());
-		break;
-	case BUTTON_CLOSE: Close(); break;
-	case BUTTON_ZOOM_IN: sRange = Max(kMinRange, sRange * 0.6f); break;
-	case BUTTON_ZOOM_OUT: sRange = Min(kMaxRange, sRange / 0.6f); break;
-	case BUTTON_CENTRE: sCentre = CVector2D(FindPlayerCoors()); break;
-	case BUTTON_CLEAR: ClearWaypoint(); break;
-	default: break;
-	}
-}
-
-static Button
-ButtonAt(const touchPosition &t)
-{
-	if(!sOpen)
-		return Inside(kMapButton, t) ? BUTTON_MAP : BUTTON_NONE;
-	if(Inside(kCloseButton, t)) return BUTTON_CLOSE;
-	if(Inside(kZoomInButton, t)) return BUTTON_ZOOM_IN;
-	if(Inside(kZoomOutButton, t)) return BUTTON_ZOOM_OUT;
-	if(Inside(kCentreButton, t)) return BUTTON_CENTRE;
-	if(WaypointActive() && Inside(kClearButton, t)) return BUTTON_CLEAR;
-	return BUTTON_NONE;
+	SetWaypoint(wx, wy);
+	ShowAsciiLabel("Waypoint", DistanceFromPlayer(CVector2D(wx, wy)));
 }
 
 bool
 HandleTouch(u32 held, u32 down, u32 up)
 {
+	State &m = Map();
 	if(!CanShow()){
-		sTouching = sDragging = sConsumingPress = false;
+		m.touching = m.dragging = m.consuming = false;
 		return false;
 	}
-
-	if(down & KEY_TOUCH){
-		touchPosition t;
-		hidTouchRead(&t);
-		Button b = ButtonAt(t);
-		// Closed map: only a press on the MAP button belongs to us.
-		if(!sOpen && b == BUTTON_NONE){
-			sConsumingPress = false;
-			return false;
+	Event ev;
+	const bool consumed = BottomTouchMap::HandleTouch(m, held, down, up, WaypointActive(), ev);
+	if(ev.type == EVENT_BUTTON){
+		if(ev.button == BUTTON_CLEAR)
+			ClearWaypoint();
+		else{
+			const CVector p = FindPlayerCoors();
+			ApplyButton(m, ev.button, p.x, p.y);
 		}
-		sConsumingPress = true;
-		sTouching = true;
-		sDragging = false;
-		sPressed = b;
-		sStart = sLast = t;
-		return true;
-	}
-
-	if(!sConsumingPress)
-		return false;
-
-	if(held & KEY_TOUCH){
-		touchPosition t;
-		hidTouchRead(&t);
-		if(sOpen && sPressed == BUTTON_NONE){
-			const int dx = t.px - sStart.px, dy = t.py - sStart.py;
-			if(!sDragging && (dx * dx + dy * dy) > kTapSlop * kTapSlop)
-				sDragging = true;
-			if(sDragging){
-				sCentre.x -= (float)(t.px - sLast.px) / kPixelsPerUnit * sRange;
-				sCentre.y += (float)(t.py - sLast.py) / kPixelsPerUnit * sRange;
-				sCentre.x = clamp(sCentre.x, -2400.0f, 1600.0f);
-				sCentre.y = clamp(sCentre.y, -2000.0f, 2000.0f);
-			}
-		}
-		sLast = t;
-		return true;
-	}
-
-	if(up & KEY_TOUCH){
-		// hidTouchRead is zero on release; use the last held position.
-		if(sPressed != BUTTON_NONE){
-			if(ButtonAt(sLast) == sPressed)
-				Press(sPressed);
-		}else if(sOpen && !sDragging){
-			HandleTap(sStart.px, sStart.py);
-		}
-		sTouching = sDragging = false;
-		sPressed = BUTTON_NONE;
-		sConsumingPress = false;
-		return true;
-	}
-	return sTouching;
+	}else if(ev.type == EVENT_TAP)
+		HandleTap((float)ev.x, (float)ev.y);
+	return consumed;
 }
 
 /* ---- GPS ---- */
+
+/* Route target: the player's waypoint, else the nearest mission blip (a
+ * script blip without a sprite icon and not short-range: destinations,
+ * target cars and people).  Mission blips use their own blip colour. */
+static bool
+FindRouteTarget(const CVector &player, CVector &target, CRGBA &colour, bool &toWaypoint)
+{
+	if(WaypointActive()){
+		target = CRadar::TargetMarkerPos;
+		colour = CRGBA(255, 105, 190, 230);
+		toWaypoint = true;
+		return true;
+	}
+	int best = -1;
+	float bestDist = 1.0e12f;
+	CVector bestPos;
+	for(int i = 0; i < NUMRADARBLIPS; i++){
+		const sRadarTrace &t = CRadar::ms_RadarTrace[i];
+		if(!t.m_bInUse || t.m_bShortRange || t.m_eRadarSprite != RADAR_SPRITE_NONE ||
+		   t.m_eBlipDisplay == BLIP_DISPLAY_NEITHER || t.m_eBlipDisplay == BLIP_DISPLAY_MARKER_ONLY)
+			continue;
+		CVector p;
+		if(!BlipWorldPosition3D(i, p))
+			continue;
+		const float d = (CVector2D(p) - CVector2D(player)).MagnitudeSqr();
+		if(d < 20.0f * 20.0f)
+			continue;	// already there
+		if(d < bestDist){
+			bestDist = d;
+			best = i;
+			bestPos = p;
+		}
+	}
+	if(best == -1)
+		return false;
+	// Same arguments the radar uses for the blip itself (it passes m_bDim).
+	const uint32 c = CRadar::GetRadarTraceColour(CRadar::ms_RadarTrace[best].m_nColor,
+		CRadar::ms_RadarTrace[best].m_bDim);
+	colour = CRGBA((uint8)(c >> 24), (uint8)(c >> 16), (uint8)(c >> 8), 230);
+	target = bestPos;
+	toWaypoint = false;
+	return true;
+}
+
 static void
 UpdateRoute(void)
 {
@@ -328,24 +296,36 @@ UpdateRoute(void)
 		return;
 	sRouteFrame = frame;
 
-	if(!WaypointActive()){
+	const CVector player = FindPlayerCoors();
+	if(WaypointActive() &&
+	   (CVector2D(player) - CVector2D(CRadar::TargetMarkerPos)).Magnitude() < 20.0f)
+		ClearWaypoint();	// arrived
+
+	CVector target;
+	CRGBA colour;
+	bool toWaypoint;
+	if(!FindRouteTarget(player, target, colour, toWaypoint)){
 		sRouteCount = 0;
 		sRouteFailed = false;
 		return;
 	}
-	const CVector player = FindPlayerCoors();
-	const CVector target = CRadar::TargetMarkerPos;
-	if((CVector2D(player) - CVector2D(target)).Magnitude() < 20.0f){
-		ClearWaypoint();	// arrived
-		return;
-	}
+	sRouteColour = colour;
+	sRouteGoal = target;
 
 	const uint32 now = CTimer::GetTimeInMilliseconds();
-	const bool targetMoved = (target - sRouteTarget).MagnitudeSqr() > 1.0f;
+	// Mission targets can move (cars, people): treat >15 m like a new target,
+	// but recompute at most once a second unless the target kind changed.
+	const bool kindChanged = toWaypoint != sRouteToWaypoint;
+	const bool targetJumped = (target - sRouteTarget).MagnitudeSqr() > 1.0f;
+	const bool targetMoved = (target - sRouteTarget).MagnitudeSqr() > 15.0f * 15.0f;
 	const bool playerMoved = (player - sRouteFrom).MagnitudeSqr() > 15.0f * 15.0f;
-	if(!targetMoved && !(playerMoved && now - sRouteTime > 1000) && sRouteTime != 0)
+	const bool due = now - sRouteTime > 1000;
+	const bool recompute = sRouteTime == 0 || kindChanged ||
+		(toWaypoint && targetJumped) || (due && (playerMoved || targetMoved));
+	if(!recompute)
 		return;
 
+	sRouteToWaypoint = toWaypoint;
 	sRouteTime = now ? now : 1;
 	sRouteTarget = target;
 	sRouteFrom = player;
@@ -380,20 +360,16 @@ DrawRoute(float width)
 	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
 	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
-	const CRGBA colour(255, 105, 190, 230);
+	const CRGBA colour = sRouteColour;
 	CVector2D prev;
-	bool havePrev = false;
 	for(int i = 0; i < sRouteCount; i++){
 		CVector2D radar, screen;
 		CRadar::TransformRealWorldPointToRadarSpace(radar, sRoute[i]);
 		CRadar::TransformRadarPointToScreenSpace(screen, radar);
-		if(havePrev){
-			const bool offscreen =
-				(prev.x < 0.0f && screen.x < 0.0f) || (prev.x > 320.0f && screen.x > 320.0f) ||
-				(prev.y < 0.0f && screen.y < 0.0f) || (prev.y > 240.0f && screen.y > 240.0f);
+		if(i > 0 && !SegmentOffscreen(prev.x, prev.y, screen.x, screen.y)){
 			CVector2D d = screen - prev;
 			const float len = d.Magnitude();
-			if(!offscreen && len > 0.5f){
+			if(len > 0.5f){
 				const float nx = -d.y / len * width, ny = d.x / len * width;
 				CSprite2d::Draw2DPolygon(prev.x + nx, prev.y + ny, prev.x - nx, prev.y - ny,
 				                         screen.x + nx, screen.y + ny, screen.x - nx, screen.y - ny,
@@ -401,7 +377,6 @@ DrawRoute(float width)
 			}
 		}
 		prev = screen;
-		havePrev = true;
 	}
 }
 
@@ -428,8 +403,9 @@ SetupFont(float scale)
 }
 
 static void
-DrawButton(const CRect &r, const char *text, bool pressed)
+DrawButton(const Box &b, const char *text, bool pressed)
 {
+	const CRect r(b.left, b.top, b.right, b.bottom);
 	CSprite2d::DrawRect(r, pressed ? CRGBA(255, 105, 190, 230) : CRGBA(8, 10, 16, 200));
 	CSprite2d::DrawRect(CRect(r.left, r.bottom - 2.0f, r.right, r.bottom), CRGBA(255, 105, 190, 230));
 	wchar wtext[16];
@@ -444,13 +420,14 @@ DrawMapButton(void)
 		return;
 	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
 	SetupFont(0.42f);
-	DrawButton(kMapButton, WaypointActive() ? "MAP*" : "MAP", sPressed == BUTTON_MAP);
+	DrawButton(kMapButton, WaypointActive() ? "MAP*" : "MAP", Map().pressed == BUTTON_MAP);
 	CFont::DrawFonts();
 }
 
 void
 DrawFullMap(void)
 {
+	const State &m = Map();
 	CSprite2d::DrawRect(CRect(0.0f, 0.0f, 320.0f, 240.0f), CRGBA(103, 164, 218, 255));
 
 	// Draw with the game's pause-map behaviour (north up, every blip, "you are
@@ -459,8 +436,8 @@ DrawFullMap(void)
 	FrontEndMenuManager.m_bMenuMapActive = true;
 	CRadar::m_bBottomTouchMap = true;
 	CRadar::CalculateCachedSinCos();
-	vec2DRadarOrigin = sCentre;
-	CRadar::m_radarRange = sRange;
+	vec2DRadarOrigin = CVector2D(m.centreX, m.centreY);
+	CRadar::m_radarRange = m.range;
 
 	CRadar::DrawBottomTouchMapTiles();
 	DrawRoute(2.0f);
@@ -481,31 +458,31 @@ DrawFullMap(void)
 	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 	SetupFont(0.42f);
-	DrawButton(kCloseButton, "X", sPressed == BUTTON_CLOSE);
-	DrawButton(kZoomInButton, "+", sPressed == BUTTON_ZOOM_IN);
-	DrawButton(kZoomOutButton, "-", sPressed == BUTTON_ZOOM_OUT);
-	DrawButton(kCentreButton, "ME", sPressed == BUTTON_CENTRE);
+	DrawButton(kCloseButton, "X", m.pressed == BUTTON_CLOSE);
+	DrawButton(kZoomInButton, "+", m.pressed == BUTTON_ZOOM_IN);
+	DrawButton(kZoomOutButton, "-", m.pressed == BUTTON_ZOOM_OUT);
+	DrawButton(kCentreButton, "ME", m.pressed == BUTTON_CENTRE);
 	if(WaypointActive())
-		DrawButton(kClearButton, "CLR", sPressed == BUTTON_CLEAR);
+		DrawButton(kClearButton, "CLR", m.pressed == BUTTON_CLEAR);
 
 	// Bottom strip: tapped blip, or route status.
 	wchar status[64];
-	const wchar *line = nil;
+	const wchar *line;
 	if(CTimer::GetTimeInMilliseconds() < sLabelUntil)
 		line = sLabel;
-	else if(WaypointActive()){
+	else if(sRouteCount > 0 || sRouteFailed){
 		char ascii[48];
-		if(sRouteFailed)
-			sprintf(ascii, "No road route  %dm", (int)DistanceFromPlayer(CVector2D(CRadar::TargetMarkerPos)));
-		else
-			sprintf(ascii, "Waypoint  %dm", (int)DistanceFromPlayer(CVector2D(CRadar::TargetMarkerPos)));
+		const int metres = (int)DistanceFromPlayer(CVector2D(sRouteGoal));
+		sprintf(ascii, "%s%s  %dm", sRouteToWaypoint ? "Waypoint" : "Mission",
+			sRouteFailed ? ": no road route" : "", metres);
 		AsciiToUnicode(ascii, status);
 		line = status;
 	}else{
 		AsciiToUnicode("Tap to set a waypoint, drag to move", status);
 		line = status;
 	}
-	CSprite2d::DrawRect(CRect(0.0f, 218.0f, 320.0f, 240.0f), CRGBA(8, 10, 16, 190));
+	CSprite2d::DrawRect(CRect(kStatusStrip.left, kStatusStrip.top, kStatusStrip.right,
+		kStatusStrip.bottom), CRGBA(8, 10, 16, 190));
 	SetupFont(0.40f);
 	CFont::PrintString(160.0f, 221.0f, (wchar*)line);
 	CFont::DrawFonts();
