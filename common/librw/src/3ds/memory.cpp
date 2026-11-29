@@ -141,7 +141,7 @@ gpuFree(void *ptr, bool vram)
 {
 	if(ptr == nil)
 		return;
-	if(!asyncPresentEnabled()){
+	if(!gpuWorkMayOutliveFrame()){
 		gpuFreeNow(ptr, vram);
 		return;
 	}
@@ -158,7 +158,7 @@ gpuFree(void *ptr, bool vram)
 void
 gpuSyncForCpuWrite(void)
 {
-	if(asyncPresentEnabled() && !c3dFrameIsOpen())
+	if(gpuWorkMayOutliveFrame() && !c3dFrameIsOpen())
 		C3D_FrameWaitDone();
 }
 

@@ -188,6 +188,9 @@ bool c3dFrameIsOpen(void);
  * (grouped, non-stereo frames).  GPU-visible memory must then be freed via
  * gpuFree and CPU writes into live textures preceded by gpuSyncForCpuWrite. */
 bool asyncPresentEnabled(void);
+/* True whenever an earlier frame may have been presented asynchronously, so
+ * the GPU can be busy outside a frame (independent of the current slider). */
+bool gpuWorkMayOutliveFrame(void);
 void gpuFree(void *ptr, bool vram);
 void releaseDeferredGpuFrees(void);
 bool waitGpuAndReleaseFrees(void);  // false if a frame is open (cannot wait)

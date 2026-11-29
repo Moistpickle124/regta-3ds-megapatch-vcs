@@ -241,6 +241,12 @@ c3dFrameIsOpen(void)
 }
 
 bool
+gpuWorkMayOutliveFrame(void)
+{
+	return !useLegacyPacing();
+}
+
+bool
 asyncPresentEnabled(void)
 {
 	return !useLegacyPacing() && !stereoControlsActive();
