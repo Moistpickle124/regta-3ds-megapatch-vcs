@@ -59,7 +59,7 @@ jobs:
       MAKEROM_SHA256: 287b809dec064e0ad597e3d272c49ecb7eed41693d5ee6fef9d8a8aa24c2497e
       BANNERTOOL_URL: https://github.com/diasurgical/bannertool/releases/download/1.2.0/bannertool.zip
       # No digest is published for this release; pinned from the first CI download.
-      BANNERTOOL_SHA256: ''
+      BANNERTOOL_SHA256: 69768596f836acb3e3aeaa66e47c6ba560dde813c6dfcd33c8afc25fe29b7524
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
