@@ -24,6 +24,7 @@ float CRadar::m_radarRange;
 sRadarTrace CRadar::ms_RadarTrace[NUMRADARBLIPS];
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 bool CRadar::m_bDrawingBottomScreen;
+bool CRadar::m_bBottomTouchMap;
 #endif
 CVector2D vec2DRadarOrigin;
 int32 gRadarTxdIds[64];
@@ -370,8 +371,12 @@ ClipBottomRadarPoly(CVector2D *output, const CVector2D *input)
 	for(int i = 0; i < 4; i++)
 		a[i] = input[i];
 	int count = 4;
-	count = ClipBottomRadarEdge(a, count, b, 0, -1.0f, true);
-	count = ClipBottomRadarEdge(b, count, a, 0, 5.0f / 3.0f, false);
+	// Radar: x from 0 to 320 px around a centre at 120.  Touch map: 0 to 320
+	// around 160.  One radar unit is 120 px in both.
+	const float left = CRadar::m_bBottomTouchMap ? -4.0f / 3.0f : -1.0f;
+	const float right = CRadar::m_bBottomTouchMap ? 4.0f / 3.0f : 5.0f / 3.0f;
+	count = ClipBottomRadarEdge(a, count, b, 0, left, true);
+	count = ClipBottomRadarEdge(b, count, a, 0, right, false);
 	count = ClipBottomRadarEdge(a, count, b, 1, -1.0f, true);
 	count = ClipBottomRadarEdge(b, count, a, 1, 1.0f, false);
 	for(int i = 0; i < count; i++)
@@ -1349,6 +1354,40 @@ void CRadar::Shutdown()
 	RemoveRadarSections();
 }
 
+#ifdef ENABLE_3DS_BOTTOM_RADAR
+/* Touch map: stream and draw every radar tile in the visible window rather
+ * than the radar's 3x3 neighbourhood.  The radar's own StreamRadarSections
+ * releases the extra tiles again once the map is closed. */
+void CRadar::DrawBottomTouchMapTiles()
+{
+	const float halfWidth = m_radarRange * (4.0f / 3.0f);
+	const float halfHeight = m_radarRange;
+	int x0 = Floor((vec2DRadarOrigin.x - halfWidth - RADAR_MIN_X) / RADAR_TILE_SIZE);
+	int x1 = Floor((vec2DRadarOrigin.x + halfWidth - RADAR_MIN_X) / RADAR_TILE_SIZE);
+	int y0 = Floor((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y + halfHeight - RADAR_MIN_Y) / RADAR_TILE_SIZE);
+	int y1 = Ceil((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y - halfHeight - RADAR_MIN_Y) / RADAR_TILE_SIZE);
+	x0 = Max(x0, 0); y0 = Max(y0, 0);
+	x1 = Min(x1, RADAR_NUM_TILES - 1); y1 = Min(y1, RADAR_NUM_TILES - 1);
+
+	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
+	RwRenderStateSet(rwRENDERSTATESHADEMODE, (void*)rwSHADEMODEFLAT);
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
+	RwRenderStateSet(rwRENDERSTATETEXTUREPERSPECTIVE, (void*)FALSE);
+	for(int y = y0; y <= y1; y++)
+		for(int x = x0; x <= x1; x++) {
+			if(!CStreaming::ms_disableStreaming)
+				RequestMapSection(x, y);
+			DrawRadarSection(x, y);
+		}
+}
+#endif
+
 void CRadar::StreamRadarSections(const CVector &posn)
 {
 	if (!CStreaming::ms_disableStreaming)
@@ -1393,7 +1432,7 @@ void CRadar::TransformRadarPointToScreenSpace(CVector2D &out, const CVector2D &i
 	#ifdef ENABLE_3DS_BOTTOM_RADAR
 	if (m_bDrawingBottomScreen) {
 		// 216-pixel circle centred in the lower display's left 240 pixels.
-		out.x = 120.0f + in.x * 120.0f;
+		out.x = (m_bBottomTouchMap ? 160.0f : 120.0f) + in.x * 120.0f;
 		out.y = 120.0f - in.y * 120.0f;
 		return;
 	}
@@ -1714,7 +1753,14 @@ CRadar::DrawLegend(int32 x, int32 y, int32 sprite)
 		RadarSprites[sprite]->Draw(CRect(x, y, x + SCREEN_SCALE_X(16.f), y + SCREEN_SCALE_X(16.f)), CRGBA(255, 255, 255, 255));
 	}
 
-	wchar *text;
+	wchar *text = GetLegendText(sprite);
+	CFont::PrintString(SCREEN_SCALE_X(20.f) + x, SCREEN_SCALE_Y(3.0f) + y, text);
+}
+
+wchar *
+CRadar::GetLegendText(int32 sprite)
+{
+	wchar *text = nil;
 	switch ( sprite ) {
 		case RADAR_SPRITE_ENTITY_BLIP:
 			text = TheText.Get("LG_38");
@@ -1836,5 +1882,5 @@ CRadar::DrawLegend(int32 x, int32 y, int32 sprite)
 		default:
 		break;
 	}
-	CFont::PrintString(SCREEN_SCALE_X(20.f) + x, SCREEN_SCALE_Y(3.0f) + y, text);
+	return text;
 }

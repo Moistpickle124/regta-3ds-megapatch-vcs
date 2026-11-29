@@ -23,6 +23,7 @@
 #include "Clouds.h"
 #include "Draw.h"
 #include "Sprite2d.h"
+#include "BottomMap3DS.h"
 #include "Renderer.h"
 #include "Coronas.h"
 #include "WaterLevel.h"
@@ -594,8 +595,21 @@ RenderBottomRadar(void)
 
 	CSprite2d::InitPerFrame();
 	CRadar::m_bDrawingBottomScreen = true;
+#ifdef MAP_ENHANCEMENTS
+	if(BottomMap3DS::IsOpen()) {
+		// Full-screen touch map replaces the radar, status rail and overlay.
+		BottomMap3DS::DrawFullMap();
+		CRadar::m_bDrawingBottomScreen = false;
+		RwCameraEndUpdate(BottomRadarCamera);
+		RwCameraShowRaster(BottomRadarCamera, nil, rwRASTERFLIPDONTWAIT);
+		return;
+	}
+#endif
 	if(FrontEndMenuManager.m_PrefsRadarMode != 2) {
 		CRadar::DrawMap();
+#ifdef MAP_ENHANCEMENTS
+		BottomMap3DS::DrawRouteOnRadar();
+#endif
 		CRadar::DrawBlips();
 	}
 	CRadar::m_bDrawingBottomScreen = false;
@@ -630,6 +644,9 @@ RenderBottomRadar(void)
 		}
 	}
 	DrawBottomOriginalHud(player);
+#ifdef MAP_ENHANCEMENTS
+	BottomMap3DS::DrawMapButton();
+#endif
 
 	if(CPad::Is3DSTouchOverlayVisible()) {
 		if(BottomTouchOverlayTextures[0]) {
