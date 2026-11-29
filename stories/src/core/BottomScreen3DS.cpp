@@ -7,6 +7,7 @@
 #include "bottom_touch_bin.h"
 
 #include "BottomScreen3DS.h"
+#include "BottomMap3DS.h"
 #include "Camera.h"
 #include "Clock.h"
 #include "CutsceneMgr.h"
@@ -422,8 +423,21 @@ RenderBottomScreen(void)
 		CPlayerPed *player = FindPlayerPed();
 		if(player) {
 			CRadar::m_bDrawingBottomScreen = true;
+#ifdef MAP_ENHANCEMENTS
+			if(BottomMap3DS::IsOpen()) {
+				// Full-screen touch map replaces the radar, status rail and overlay.
+				BottomMap3DS::DrawFullMap();
+				CRadar::m_bDrawingBottomScreen = false;
+				RwCameraEndUpdate(BottomCamera);
+				RwCameraShowRaster(BottomCamera, nil, rwRASTERFLIPDONTWAIT);
+				return;
+			}
+#endif
 			if(FrontEndMenuManager.m_PrefsRadarMode != 2) {
 				CRadar::DrawMap();
+#ifdef MAP_ENHANCEMENTS
+				BottomMap3DS::DrawRouteOnRadar();
+#endif
 				CRadar::DrawBlips();
 			}
 			CRadar::m_bDrawingBottomScreen = false;
@@ -434,6 +448,9 @@ RenderBottomScreen(void)
 			RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 			RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
 			DrawStatusBar(player);
+#ifdef MAP_ENHANCEMENTS
+			BottomMap3DS::DrawMapButton();
+#endif
 			DrawBottomTouchOverlay();
 		}
 	}

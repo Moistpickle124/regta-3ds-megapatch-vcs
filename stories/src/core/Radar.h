@@ -230,6 +230,10 @@ class CRadar
 public:
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 	static bool m_bDrawingBottomScreen;
+	// Full-screen touch map on the lower display (BottomMap3DS): 320x240
+	// viewport centred at (160,120) instead of the radar's (120,120) layout.
+	static bool m_bBottomTouchMap;
+	static void DrawBottomTouchMapTiles();
 #endif
 	static float m_radarRange;
 	static sRadarTrace ms_RadarTrace[NUMRADARBLIPS];
@@ -367,4 +371,5 @@ public:
 	static void DrawEntityBlip(int32 blipId);
 	static void DrawCoordBlip(int32 blipId);
 	static void DrawLegend(int32, int32, int32);
+	static wchar *GetLegendText(int32 sprite);
 };
