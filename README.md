@@ -8,7 +8,36 @@
   <a href="stories/README.md"><img src="stories/logo.png" alt="reLCS — Liberty City Stories" width="150"></a>
 </p>
 
-# REGTA-3DSPort-Complete
+# REGTA 3DS Megapatch + Vice City Stories
+
+This is a fork of [Epic0522/REGTA-3DSPort-Complete](https://github.com/Epic0522/REGTA-3DSPort-Complete)
+with a performance and feature megapatch for all three games, and a
+Vice City Stories port in progress. Everything below the Megapatch section
+describes the original REGTA project, which the fork keeps intact.
+
+## Megapatch
+
+- **No more swimming polygons**: water, shadows, skidmarks, coronas and glass
+  are made camera-relative before the GPU's 24-bit floats see them; skinned
+  peds can no longer tear in crowds; the GPU near plane and decal bias were
+  changed to stop distant z-fighting.
+- **Smoother 30 fps**:
+  - Top and lower screen share one frame, with one vblank wait instead of two.
+  - Presentation is asynchronous, so CPU and GPU work overlap.
+  - The vblank wait happens only when the game is ahead of the display.
+  - The frame limiter sleeps instead of spinning.
+  - Audio mixing moved to core 2, and OpenAL's locks now work.
+- **Touch map on the lower screen**:
+  - Pan and zoom.
+  - Tap to set a waypoint, or tap a blip to see its name.
+  - A GPS road route to your waypoint or the current mission blip, on both the map and the radar.
+- **Diagnostics**: an opt-in `perf_log.txt` and A/B switch files. See
+  [docs/perf-testing.md](docs/perf-testing.md).
+- **CIA packages**: built in CI for all three games.
+- **Vice City Stories**: a reVCS port built on the Liberty City Stories tree
+  (same engine and data family). Work in progress, not yet playable.
+
+## REGTA
 
 REGTA brings three classic Grand Theft Auto games to New Nintendo 3DS:
 
