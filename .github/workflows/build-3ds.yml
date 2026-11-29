@@ -43,4 +43,61 @@ jobs:
           path: |
             */build/*.3dsx
             */build/*.smdh
+            */build/*.elf
+          if-no-files-found: error
+
+  # CIA + icon-equipped 3DSX for all three games via the repo's own
+  # packaging/production_cia/build_production.sh (finished banners and icons
+  # in packaging/prebuilt).  Needs every game's ELF, so it runs only when all
+  # three were built.
+  package-cia:
+    needs: build
+    if: ${{ github.event.inputs.games == '' || github.event.inputs.games == 'revc re3 relcs' }}
+    runs-on: ubuntu-latest
+    env:
+      MAKEROM_URL: https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.19.0/makerom-v0.19.0-ubuntu_x86_64.zip
+      MAKEROM_SHA256: 287b809dec064e0ad597e3d272c49ecb7eed41693d5ee6fef9d8a8aa24c2497e
+      BANNERTOOL_URL: https://github.com/diasurgical/bannertool/releases/download/1.2.0/bannertool.zip
+      # No digest is published for this release; pinned from the first CI download.
+      BANNERTOOL_SHA256: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-3dsx-${{ github.sha }}'
+          path: artifacts
+      - name: Place the game ELFs
+        run: |
+          for tree in III miami stories; do
+            mkdir -p "$tree/build"
+            find artifacts -path "*/$tree/build/*.elf" -exec cp {} "$tree/build/" \;
+          done
+          ls -l */build/*.elf
+      - name: Fetch packaging tools
+        run: |
+          mkdir -p tools-bin && cd tools-bin
+          curl -fsSL -o makerom.zip "$MAKEROM_URL"
+          echo "$MAKEROM_SHA256  makerom.zip" | sha256sum -c -
+          unzip -q makerom.zip -d makerom-zip
+          cp "$(find makerom-zip -type f -name makerom | head -1)" makerom
+          curl -fsSL -o bannertool.zip "$BANNERTOOL_URL"
+          sha256sum bannertool.zip
+          if [ -n "$BANNERTOOL_SHA256" ]; then echo "$BANNERTOOL_SHA256  bannertool.zip" | sha256sum -c -; fi
+          unzip -q bannertool.zip -d bannertool-zip
+          find bannertool-zip -type f | sed 's/^/  /'
+          cp "$(find bannertool-zip -type f -name bannertool -path '*linux*' | grep -i 'x86.64\|x64\|amd64' | head -1)" bannertool
+          chmod +x makerom bannertool
+          # 3dsxtool from the same r55 image the games are built with.
+          docker run --rm -v "$PWD:/out" devkitpro/devkitarm:20200730 cp /opt/devkitpro/tools/bin/3dsxtool /out/
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+          ./makerom -version || true
+      - name: Build CIA packages
+        run: PATH="$PWD/tools-bin:$PATH" ./packaging/production_cia/build_production.sh
+      - name: Upload CIA packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: cia-${{ github.sha }}
+          path: |
+            packaging/production_cia/output/*.cia
+            packaging/production_cia/output/*.3dsx
           if-no-files-found: error
