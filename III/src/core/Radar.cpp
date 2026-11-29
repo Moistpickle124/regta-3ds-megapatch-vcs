@@ -22,6 +22,7 @@
 float CRadar::m_radarRange;
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 bool CRadar::m_bDrawingBottomScreen;
+bool CRadar::m_bBottomTouchMap;
 #endif
 sRadarTrace CRadar::ms_RadarTrace[NUMRADARBLIPS];
 CVector2D vec2DRadarOrigin;
@@ -89,7 +90,7 @@ static_assert(RADAR_TILE_SIZE == (RADAR_SIZE_Y / RADAR_NUM_TILES), "CRadar: not 
 #define RADAR_MIN_SPEED (0.3f)
 #define RADAR_MAX_SPEED (0.9f)
 
-#ifdef MENU_MAP
+#if defined(MENU_MAP) || defined(ENABLE_3DS_BOTTOM_RADAR)
 int CRadar::TargetMarkerId = -1;
 CVector CRadar::TargetMarkerPos;
 #endif
@@ -232,6 +233,10 @@ uint8 CRadar::CalculateBlipAlpha(float dist)
 	if (CMenuManager::bMenuMapActive)
 		return 255;
 #endif
+#ifdef ENABLE_3DS_BOTTOM_RADAR
+	if (m_bBottomTouchMap)
+		return 255;
+#endif
 	if (dist <= 1.0f)
 		return 255;
 
@@ -333,8 +338,11 @@ ClipBottomRadarPoly(CVector2D *output, const CVector2D *input)
 	for(int i = 0; i < 4; i++)
 		a[i] = input[i];
 	int count = 4;
-	count = ClipBottomRadarEdge(a, count, b, 0, -1.0f, true);
-	count = ClipBottomRadarEdge(b, count, a, 0, 5.0f / 3.0f, false);
+	// Radar: x 0..320 px around a centre at 120.  Touch map: around 160.
+	const float left = CRadar::m_bBottomTouchMap ? -4.0f / 3.0f : -1.0f;
+	const float right = CRadar::m_bBottomTouchMap ? 4.0f / 3.0f : 5.0f / 3.0f;
+	count = ClipBottomRadarEdge(a, count, b, 0, left, true);
+	count = ClipBottomRadarEdge(b, count, a, 0, right, false);
 	count = ClipBottomRadarEdge(a, count, b, 1, -1.0f, true);
 	count = ClipBottomRadarEdge(b, count, a, 1, 1.0f, false);
 	for(int i = 0; i < count; i++)
@@ -507,6 +515,9 @@ void CRadar::DrawBlips()
 
 #ifdef MENU_MAP
 		if (!CMenuManager::bMenuMapActive) {
+#elif defined(ENABLE_3DS_BOTTOM_RADAR)
+		// The touch map draws the player arrow at the player, not the centre.
+		if (!m_bBottomTouchMap) {
 #endif
 			float angle;
 			if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN)
@@ -527,7 +538,7 @@ void CRadar::DrawBlips()
 			LimitRadarPoint(in);
 			TransformRadarPointToScreenSpace(out, in);
 			DrawRadarSprite(RADAR_SPRITE_NORTH, out.x, out.y, 255);
-#ifdef MENU_MAP
+#if defined(MENU_MAP) || defined(ENABLE_3DS_BOTTOM_RADAR)
 		}
 #endif
 
@@ -1088,6 +1099,8 @@ float CRadar::LimitRadarPoint(CVector2D &point)
 		return dist;
 #endif
 #ifdef ENABLE_3DS_BOTTOM_RADAR
+	if(m_bBottomTouchMap)
+		return dist;
 	if(m_bDrawingBottomScreen) {
 		const float left = -11.0f / 12.0f;
 		const float right = 19.0f / 12.0f;
@@ -1168,15 +1181,23 @@ void CRadar::SaveAllRadarBlips(uint8 *buf, uint32 *size)
 INITSAVEBUF
 	WriteSaveHeader(buf, 'R', 'D', 'R', '\0', *size - SAVE_HEADER_SIZE);
 
-#ifdef MENU_MAP
+#if defined(MENU_MAP) || defined(ENABLE_3DS_BOTTOM_RADAR)
+	bool bWaypointDeleted = false;
 	if (TargetMarkerId != -1) {
 		ClearBlip(TargetMarkerId);
 		TargetMarkerId = -1;
+		bWaypointDeleted = true;
 	}
 #endif
 
 	for (int i = 0; i < NUMRADARBLIPS; i++)
 		WriteSaveBuf(buf, ms_RadarTrace[i]);
+
+#if defined(MENU_MAP) || defined(ENABLE_3DS_BOTTOM_RADAR)
+	// The waypoint is not written to the save; keep it for the player.
+	if (bWaypointDeleted)
+		ToggleTargetMarker(TargetMarkerPos.x, TargetMarkerPos.y);
+#endif
 
 VALIDATESAVEBUF(*size);
 }
@@ -1338,6 +1359,75 @@ void CRadar::Shutdown()
 	RemoveRadarSections();
 }
 
+#ifdef ENABLE_3DS_BOTTOM_RADAR
+/* Touch map: stream and draw every radar tile in the visible window rather
+ * than the radar's 3x3 neighbourhood.  The radar's own StreamRadarSections
+ * releases the extra tiles again once the map is closed. */
+void CRadar::DrawBottomTouchMapTiles()
+{
+	const float halfWidth = m_radarRange * (4.0f / 3.0f);
+	const float halfHeight = m_radarRange;
+	int x0 = Floor((vec2DRadarOrigin.x - halfWidth - RADAR_MIN_X) / RADAR_TILE_SIZE);
+	int x1 = Floor((vec2DRadarOrigin.x + halfWidth - RADAR_MIN_X) / RADAR_TILE_SIZE);
+	int y0 = Floor((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y + halfHeight - RADAR_MIN_Y) / RADAR_TILE_SIZE);
+	int y1 = Ceil((RADAR_NUM_TILES - 1) - (vec2DRadarOrigin.y - halfHeight - RADAR_MIN_Y) / RADAR_TILE_SIZE);
+	x0 = Max(x0, 0); y0 = Max(y0, 0);
+	x1 = Min(x1, RADAR_NUM_TILES - 1); y1 = Min(y1, RADAR_NUM_TILES - 1);
+
+	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
+	RwRenderStateSet(rwRENDERSTATESHADEMODE, (void*)rwSHADEMODEFLAT);
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
+	RwRenderStateSet(rwRENDERSTATETEXTUREPERSPECTIVE, (void*)FALSE);
+	for(int y = y0; y <= y1; y++)
+		for(int x = x0; x <= x1; x++) {
+			if(!CStreaming::ms_disableStreaming)
+				RequestMapSection(x, y);
+			DrawRadarSection(x, y);
+		}
+}
+#endif
+
+#if !defined(MENU_MAP) && defined(ENABLE_3DS_BOTTOM_RADAR)
+/* The MENU_MAP waypoint, for the 3DS touch map (III's pause-menu map stays
+ * off).  Toggles: creates a grey coordinate blip, or clears the existing one. */
+void
+CRadar::ToggleTargetMarker(float x, float y)
+{
+	if (TargetMarkerId == -1) {
+		int nextBlip;
+		for (nextBlip = 0; nextBlip < NUMRADARBLIPS; nextBlip++) {
+			if (!ms_RadarTrace[nextBlip].m_bInUse)
+				break;
+		}
+		if (nextBlip == NUMRADARBLIPS)
+			return;
+		ms_RadarTrace[nextBlip].m_eBlipType = BLIP_COORD;
+		ms_RadarTrace[nextBlip].m_nColor = RADAR_TRACE_GRAY;
+		ms_RadarTrace[nextBlip].m_bDim = 0;
+		ms_RadarTrace[nextBlip].m_bInUse = 1;
+		ms_RadarTrace[nextBlip].m_Radius = 1.0f;
+		CVector pos(x, y, CWorld::FindGroundZForCoord(x, y));
+		TargetMarkerPos = pos;
+		ms_RadarTrace[nextBlip].m_vec2DPos = pos;
+		ms_RadarTrace[nextBlip].m_vecPos = pos;
+		ms_RadarTrace[nextBlip].m_nEntityHandle = 0;
+		ms_RadarTrace[nextBlip].m_wScale = 5;
+		ms_RadarTrace[nextBlip].m_eBlipDisplay = BLIP_DISPLAY_BLIP_ONLY;
+		ms_RadarTrace[nextBlip].m_eRadarSprite = RADAR_SPRITE_NONE;
+		TargetMarkerId = CRadar::GetNewUniqueBlipIndex(nextBlip);
+	} else {
+		ClearBlip(TargetMarkerId);
+		TargetMarkerId = -1;
+	}
+}
+#endif
+
 void CRadar::StreamRadarSections(const CVector &posn)
 {
 	StreamRadarSections(Floor((2000.0f + posn.x) / 500.0f), Ceil(7.0f - (2000.0f + posn.y) / 500.0f));
@@ -1405,7 +1495,7 @@ void CRadar::TransformRadarPointToScreenSpace(CVector2D &out, const CVector2D &i
 {
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 	if(m_bDrawingBottomScreen) {
-		out.x = 120.0f + in.x * 120.0f;
+		out.x = (m_bBottomTouchMap ? 160.0f : 120.0f) + in.x * 120.0f;
 		out.y = 120.0f - in.y * 120.0f;
 		return;
 	}
@@ -1473,6 +1563,9 @@ CRadar::CalculateCachedSinCos()
 	if (TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN || TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOP_DOWN_PED
 #ifdef MENU_MAP
 		|| CMenuManager::bMenuMapActive
+#endif
+#ifdef ENABLE_3DS_BOTTOM_RADAR
+		|| m_bBottomTouchMap
 #endif
 		) {
 		cachedSin = 0.0f;

@@ -12,6 +12,9 @@
 #endif
 
 #include "Pad.h"
+#ifdef _3DS
+#include "BottomMap3DS.h"
+#endif
 #include "ControllerConfig.h"
 #include "Timer.h"
 #include "Frontend.h"
@@ -1220,6 +1223,12 @@ void CPad::AffectFrom3DS()
 	u64 now = osGetTime();
 	g3DSTouchCameraDX = 0;
 	g3DSTouchCameraDY = 0;
+	// The touch map (and its MAP button) takes the touch screen first.
+	if(BottomMap3DS::HandleTouch(held, down, up)) {
+		g3DSTouchOverlayVisible = false;
+		g3DSTouchOverlayArmed = false;
+		g3DSTouchActiveZone = TOUCH_ZONE_NONE;
+	} else
 	if(down & KEY_TOUCH) {
 		hidTouchRead(&touch);
 		g3DSTouchPrevious = touch;

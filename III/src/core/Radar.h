@@ -145,14 +145,20 @@ public:
 	static float cachedSin;
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 	static bool m_bDrawingBottomScreen;
+	// Full-screen touch map on the lower display (BottomMap3DS): 320x240
+	// viewport centred at (160,120), north up, every blip unclamped.
+	static bool m_bBottomTouchMap;
+	static void DrawBottomTouchMapTiles();
 #endif
-#ifdef MENU_MAP
+#if defined(MENU_MAP) || defined(ENABLE_3DS_BOTTOM_RADAR)
+	// Waypoint marker (also used by the 3DS touch map without MENU_MAP).
 	static int TargetMarkerId;
 	static CVector TargetMarkerPos;
-
+	static void ToggleTargetMarker(float, float);
+#endif
+#ifdef MENU_MAP
 	static void InitFrontEndMap();
 	static void DrawYouAreHereSprite(float, float);
-	static void ToggleTargetMarker(float, float);
 #endif
 	static uint8 CalculateBlipAlpha(float dist);
 	static void ChangeBlipBrightness(int32 i, int32 bright);
