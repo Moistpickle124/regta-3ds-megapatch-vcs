@@ -672,9 +672,18 @@ stateMachine()
 		ms = (float)CTimer::GetCurrentTimeInCycles() /
 		     (float)CTimer::GetCyclesPerMillisecond();
 		if(RwInitialised){
+			const float frameMs = 1000.0f / (float)RsGlobal.maxFPS;
 			if (rw::c3d::consumeStereoRenderRetry(ms) || !FrontEndMenuManager.m_PrefsFrameLimiter ||
-			    (1000.0f / (float)RsGlobal.maxFPS) < ms)
+			    frameMs < ms)
 				RsEventHandler(rsIDLE, (void*)TRUE);
+			else if (frameMs - ms > 0.5f) {
+				/* Sleep instead of spinning so audio/streaming threads sharing
+				 * core 0 can run.  Short slices keep the 20 ms stereo retry
+				 * check responsive; the next render's vblank sync does the
+				 * precise alignment. */
+				const float sleepMs = frameMs - ms - 0.3f;
+				svcSleepThread((s64)((sleepMs > 2.0f ? 2.0f : sleepMs) * 1000000.0f));
+			}
 		}
 	}
 }
