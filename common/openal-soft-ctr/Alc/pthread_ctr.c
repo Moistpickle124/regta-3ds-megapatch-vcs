@@ -38,14 +38,24 @@ int
 pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	       void *(*start_routine) (void *), void *arg)
 {
-	*thread	= (pthread_t)
-		threadCreate((ThreadFunc)start_routine,
-			     arg,
-			     1024*128,
-			     0x30,
-			     -1,
-			     false);
-	return 0;
+	/* The only thread OpenAL starts on 3DS is the mixer.  On core 0 it shares
+	 * priority 0x30 with the game's main thread, and the kernel does not
+	 * time-slice equal priorities, so it only mixed when the game blocked:
+	 * audio stuttered in busy scenes.  Prefer the New 3DS's core 2 (shared
+	 * with the mostly idle SD reader and stream decoders, which run at 0x31),
+	 * then core 1 with a 30% app time slice, then the original placement. */
+	Thread t = NULL;
+#if __NEWLIB__ >= 4
+	/* Only with the LightLock mutexes below: the older kernel-mutex branch
+	 * passes a pointer as the handle, so true parallelism would be unsafe. */
+	t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, 2, false);
+	if(t == NULL && R_SUCCEEDED(APT_SetAppCpuTimeLimit(30)))
+		t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, 1, false);
+#endif
+	if(t == NULL)
+		t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, -1, false);
+	*thread = (pthread_t)t;
+	return t ? 0 : -1;
 }
 
 int

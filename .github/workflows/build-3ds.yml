@@ -34,7 +34,7 @@ jobs:
         # the compile runs inside it; checkout and upload run on the host.
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src devkitpro/devkitarm:20200730 \
-            bash -c 'git config --global --add safe.directory /src; "$DEVKITARM/bin/arm-none-eabi-gcc" --version | head -1; ./scripts/build.sh ${{ matrix.game }}'
+            bash -c 'git config --global --add safe.directory /src; "$DEVKITARM/bin/arm-none-eabi-gcc" --version | head -1; grep -h "define __NEWLIB__ " "$DEVKITARM"/arm-none-eabi/include/_newlib_version.h || true; ./scripts/build.sh ${{ matrix.game }}'
       - name: Upload 3DSX
         if: steps.want.outputs.run == '1'
         uses: actions/upload-artifact@v4
