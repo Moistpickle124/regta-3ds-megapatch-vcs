@@ -128,6 +128,9 @@ crash_dump_*.dmp
 !/stories/build/
 !/stories/build/GNUmakefile
 !/stories/build/shlist.sh
+!/vcs/build/
+!/vcs/build/GNUmakefile
+!/vcs/build/shlist.sh
 
 # Generated native menu texture caches (contain game artwork).
 *.menu3ds-v1

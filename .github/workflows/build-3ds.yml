@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       games:
-        description: 'Games to build (space separated: revc re3 relcs)'
+        description: 'Games to build (space separated: revc re3 relcs revcs)'
         default: 'revc re3 relcs'
 
 jobs:
@@ -17,14 +17,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [revc, re3, relcs]
+        game: [revc, re3, relcs, revcs]
     steps:
       - name: Skip games not requested
         id: want
         shell: bash
         run: |
           games="${{ github.event.inputs.games }}"
-          [ -z "$games" ] && games="revc re3 relcs"
+          [ -z "$games" ] && games="revc re3 relcs revcs"
           case " $games " in *" ${{ matrix.game }} "*) echo "run=1" >> "$GITHUB_OUTPUT" ;; *) echo "run=0" >> "$GITHUB_OUTPUT" ;; esac
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == '1'

@@ -7,15 +7,15 @@ failed=0
 
 for path in \
 	common/librw common/libctru common/citro3d common/mpg123-ctr common/openal-soft-ctr \
-	III/build/GNUmakefile miami/build/GNUmakefile stories/build/GNUmakefile \
-	III/vendor/librw miami/vendor/librw stories/vendor/librw; do
+	III/build/GNUmakefile miami/build/GNUmakefile stories/build/GNUmakefile vcs/build/GNUmakefile \
+	III/vendor/librw miami/vendor/librw stories/vendor/librw vcs/vendor/librw; do
 	if [ ! -e "$project_root/$path" ]; then
 		echo "Missing: $path" >&2
 		failed=1
 	fi
 done
 
-for game in III miami stories; do
+for game in III miami stories vcs; do
 	for dependency in librw libctru citro3d mpg123-ctr openal-soft-ctr; do
 		link="$project_root/$game/vendor/$dependency"
 		if [ ! -L "$link" ] || [ ! -e "$link" ]; then

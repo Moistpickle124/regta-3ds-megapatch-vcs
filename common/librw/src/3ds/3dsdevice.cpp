@@ -190,6 +190,8 @@ gameDataDir(void)
 {
 #if defined(RE3_3DS_BUILD)
 	return "sdmc:/3ds/re3/";
+#elif defined(REVCS_3DS_BUILD)	// also defines RESTORIES_3DS_BUILD
+	return "sdmc:/3ds/revcs/";
 #elif defined(RESTORIES_3DS_BUILD)
 	return "sdmc:/3ds/relcs/";
 #else

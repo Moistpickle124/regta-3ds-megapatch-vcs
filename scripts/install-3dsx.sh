@@ -5,7 +5,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 project_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 
 if [ "$#" -ne 2 ]; then
-	echo "Usage: scripts/install-3dsx.sh [re3|revc|relcs] SD_3DS_DIR" >&2
+	echo "Usage: scripts/install-3dsx.sh [re3|revc|relcs|revcs] SD_3DS_DIR" >&2
 	exit 2
 fi
 
@@ -21,6 +21,10 @@ case "$1" in
 	relcs|lcs|stories)
 		name=relcs
 		built="$project_root/stories/build/relcs.3dsx"
+		;;
+	revcs|vcs)
+		name=revcs
+		built="$project_root/vcs/build/revcs.3dsx"
 		;;
 	*)
 		echo "Unknown game: $1" >&2

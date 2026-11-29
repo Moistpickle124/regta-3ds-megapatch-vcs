@@ -52,8 +52,13 @@ build_one()
 			make_with_r55 -C "$project_root/stories/build" -f GNUmakefile -j"$jobs" \
 				LOADING_PIPELINE=1 BOTTOM_LOADING=1 BOTTOM_RADAR=1
 			;;
+		revcs)
+			# Vice City Stories (work in progress, built from the LCS tree).
+			make_with_r55 -C "$project_root/vcs/build" -f GNUmakefile -j"$jobs" \
+				LOADING_PIPELINE=1 BOTTOM_LOADING=1 BOTTOM_RADAR=1
+			;;
 		*)
-			echo "Usage: scripts/build.sh [all|re3|revc|relcs]" >&2
+			echo "Usage: scripts/build.sh [all|re3|revc|relcs|revcs]" >&2
 			exit 3
 			;;
 	esac
@@ -68,5 +73,6 @@ case "$game" in
 	re3|III|iii) build_one re3 ;;
 	revc|vc|miami) build_one revc ;;
 	relcs|lcs|stories) build_one relcs ;;
+	revcs|vcs) build_one revcs ;;
 	*) build_one "$game" ;;
 esac

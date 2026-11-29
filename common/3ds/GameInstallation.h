@@ -8,7 +8,7 @@
 
 namespace RegtaInstall
 {
-enum Game { III, VC, LCS };
+enum Game { III, VC, LCS, VCS };
 
 inline char *
 errorMessage()
@@ -45,10 +45,13 @@ validate(Game game, void (*service)() = 0)
 	const char *core[] = {"models/gta3.img", "models/gta3.dir", "models/fonts.txd", "data/main.scm"};
 	for(unsigned i = 0; i < sizeof(core) / sizeof(core[0]); ++i)
 		if(!present(core[i])) return failure(core[i], "Missing or empty file");
-	const char *world = game == III ? "data/gta3.dat" : game == VC ? "data/gta_vc.dat" : "data/gta_lcs.dat";
+	const char *world = game == III ? "data/gta3.dat" : game == VC ? "data/gta_vc.dat" :
+		game == LCS ? "data/gta_lcs.dat" : "data/gta_vcs.dat";
 	if(!present(world)) return failure(world, "Missing or empty file");
-	const Entry *entries = game == III ? re3 : game == VC ? revc : relcs;
-	const unsigned count = game == III ? sizeof(re3) / sizeof(re3[0]) : game == VC ? sizeof(revc) / sizeof(revc[0]) : sizeof(relcs) / sizeof(relcs[0]);
+	// reVCS ships no curated override files yet, so it has no manifest entries.
+	const Entry *entries = game == III ? re3 : game == VC ? revc : game == LCS ? relcs : 0;
+	const unsigned count = game == III ? sizeof(re3) / sizeof(re3[0]) : game == VC ? sizeof(revc) / sizeof(revc[0]) :
+		game == LCS ? sizeof(relcs) / sizeof(relcs[0]) : 0;
 	unsigned char buffer[16384];
 	for(unsigned i = 0; i < count; ++i) {
 		const Entry &entry = entries[i];
