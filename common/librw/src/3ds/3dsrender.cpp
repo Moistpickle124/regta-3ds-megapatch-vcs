@@ -49,6 +49,32 @@ textureNameContains(Texture *tex, const char *needle)
 	return false;
 }
 
+static bool isVehicleDepthOffsetTextureByName(Texture *tex);
+
+enum { TEXNAME_VALID = 1, TEXNAME_DECAL = 2, TEXNAME_GLASS = 4 };
+
+/* The decal whitelist and glass substring scans used to run per mesh per
+ * frame (up to ~30 strcasecmp each).  They depend only on the texture name,
+ * so compute them once per raster. */
+static uint8
+textureNameFlags(Texture *tex)
+{
+	if(tex == nil)
+		return TEXNAME_VALID;
+	C3DRaster *raster = tex->raster ? GETC3DRASTEREXT(tex->raster) : nil;
+	if(raster && (raster->nameFlags & TEXNAME_VALID))
+		return raster->nameFlags;
+	uint8 flags = TEXNAME_VALID;
+	if(isVehicleDepthOffsetTextureByName(tex))
+		flags |= TEXNAME_DECAL;
+	if(textureNameContains(tex, "glass") || textureNameContains(tex, "gls") ||
+	   textureNameContains(tex, "window") || textureNameContains(tex, "gunwin"))
+		flags |= TEXNAME_GLASS;
+	if(raster)
+		raster->nameFlags = flags;
+	return flags;
+}
+
 static bool
 isVertexAlphaGlass(InstanceData *inst)
 {
@@ -69,15 +95,12 @@ isVertexAlphaGlass(InstanceData *inst)
 	 * colours, such as Vice City's Downtown Ammu-Nation windows. */
 	if(raster && raster->hasTranslucentAlpha)
 		return false;
-	return textureNameContains(inst->material->texture, "glass") ||
-	       textureNameContains(inst->material->texture, "gls") ||
-	       textureNameContains(inst->material->texture, "window") ||
-	       textureNameContains(inst->material->texture, "gunwin");
+	return (textureNameFlags(inst->material->texture) & TEXNAME_GLASS) != 0;
 #endif
 }
 
-static inline bool
-isVehicleDepthOffsetTexture(Texture *tex)
+static bool
+isVehicleDepthOffsetTextureByName(Texture *tex)
 {
 #ifdef RE3_3DS_BUILD
 	/* Only independent overlay materials verified in the stock DFFs belong
@@ -184,7 +207,7 @@ bool
 isVehicleDecalMaterial(Material *material)
 {
 	if(material == nil) return false;
-	if(isVehicleDepthOffsetTexture(material->texture)) return true;
+	if(textureNameFlags(material->texture) & TEXNAME_DECAL) return true;
 	// Kaufman's horizontal black body stripe is an independent untextured
 	// overlay, so it cannot be identified by the texture whitelist above.
 	const RGBA &color = material->color;

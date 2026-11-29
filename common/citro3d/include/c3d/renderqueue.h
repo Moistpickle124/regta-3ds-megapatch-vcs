@@ -37,6 +37,7 @@ void C3D_FrameSplit(u8 flags);
 void C3D_FrameEnd(u8 flags);
 
 void C3D_FrameEndHook(void (* hook)(void*), void* param);
+void C3D_FrameQueueSwap(bool top, bool bottom);
 
 float C3D_GetDrawingTime(void);
 float C3D_GetProcessingTime(void);

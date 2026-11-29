@@ -171,6 +171,27 @@ inline void profileRecordAudio(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_AUD
 inline void profileRecordStreaming(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_STREAMING, t); }
 inline void profileRecordZone(ProfileZone z, uint64 t) { if(t) profileAddZone(z, t); }
 void closeFrameProfileLog(void);
+
+/* Frame grouping.  Each camera update used to be its own citro3d frame, and
+ * every C3D_FRAME_SYNCDRAW waits for the *next* vblank, so top screen + lower
+ * radar (+ LCS reflections) cost two or three refreshes per presented frame.
+ * Camera updates between beginFrameGroup and endFrameGroup share one C3D
+ * frame: one vblank wait and one GPU submission.  Disabled at runtime when
+ * <game data dir>/legacy_pacing.on exists, for A/B testing. */
+void beginFrameGroup(void);
+void endFrameGroup(void);
+/* Ends a frame left open by a group, unless a camera is mid-update.  Called
+ * before anything that needs synchronous GPU work (transfers, read-back). */
+void closeIdleFrame(void);
+bool c3dFrameIsOpen(void);
+/* True when presentation may leave the GPU busy after showRaster returns
+ * (grouped, non-stereo frames).  GPU-visible memory must then be freed via
+ * gpuFree and CPU writes into live textures preceded by gpuSyncForCpuWrite. */
+bool asyncPresentEnabled(void);
+void gpuFree(void *ptr, bool vram);
+void releaseDeferredGpuFrees(void);
+bool waitGpuAndReleaseFrees(void);  // false if a frame is open (cannot wait)
+void gpuSyncForCpuWrite(void);
 struct ProfileLogicFrameScope
 {
 	uint64 startTick;
@@ -474,6 +495,9 @@ struct C3DRaster
 	uint8 addressV;
 	uint32 lastUsedSerial;
 	bool shrinkProtected;
+	/* Cached results of per-draw texture-name checks (3dsrender.cpp):
+	 * bit0 valid, bit1 vehicle decal, bit2 glass name. */
+	uint8 nameFlags;
 	
 	Raster *fboMate;	// color or zbuffer raster mate of this one
 };

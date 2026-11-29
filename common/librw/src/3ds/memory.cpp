@@ -98,6 +98,78 @@ TexSetMemoryPressureCallback(TextureMemoryPressureCallback callback)
 }
 
 static size_t shrinkSomeTexture();
+
+/* ---- deferred GPU frees (see rw3ds.h) ----
+ * With asynchronous presentation the GPU can still be drawing the previous
+ * frame while game logic streams models out.  Freed vertex/index/texture
+ * memory may be handed straight to a new allocation and overwritten under
+ * the GPU, so frees wait until the next C3D_FrameBegin has seen the GPU idle.
+ * Memory-pressure paths drain the list immediately (waiting for the GPU)
+ * so eviction keeps returning memory as before. */
+struct DeferredGpuFree { void *ptr; bool vram; };
+enum { MAX_DEFERRED_GPU_FREES = 2048 };
+static DeferredGpuFree deferredGpuFrees[MAX_DEFERRED_GPU_FREES];
+static int32 numDeferredGpuFrees;
+
+static void
+gpuFreeNow(void *ptr, bool vram)
+{
+	if(vram) vramFree(ptr);
+	else linearFree(ptr);
+}
+
+void
+releaseDeferredGpuFrees(void)
+{
+	for(int32 i = 0; i < numDeferredGpuFrees; i++)
+		gpuFreeNow(deferredGpuFrees[i].ptr, deferredGpuFrees[i].vram);
+	numDeferredGpuFrees = 0;
+}
+
+bool
+waitGpuAndReleaseFrees(void)
+{
+	if(c3dFrameIsOpen())
+		return false;
+	C3D_FrameWaitDone();
+	releaseDeferredGpuFrees();
+	return true;
+}
+
+void
+gpuFree(void *ptr, bool vram)
+{
+	if(ptr == nil)
+		return;
+	if(!asyncPresentEnabled()){
+		gpuFreeNow(ptr, vram);
+		return;
+	}
+	if(numDeferredGpuFrees >= MAX_DEFERRED_GPU_FREES &&
+	   !waitGpuAndReleaseFrees()){
+		gpuFreeNow(ptr, vram);	// list full inside a frame: previous behaviour
+		return;
+	}
+	deferredGpuFrees[numDeferredGpuFrees].ptr = ptr;
+	deferredGpuFrees[numDeferredGpuFrees].vram = vram;
+	numDeferredGpuFrees++;
+}
+
+void
+gpuSyncForCpuWrite(void)
+{
+	if(asyncPresentEnabled() && !c3dFrameIsOpen())
+		C3D_FrameWaitDone();
+}
+
+/* linearSpaceFree() that first returns deferred frees to the heap. */
+static size_t
+reclaimableLinearSpace(void)
+{
+	if(numDeferredGpuFrees)
+		waitGpuAndReleaseFrees();
+	return linearSpaceFree();
+}
 	
 void*
 safeLinearAlloc(size_t size)
@@ -109,14 +181,16 @@ safeLinearAlloc(size_t size)
 	 * complete streamed asset first here as well, otherwise a geometry upload
 	 * can still irreversibly downscale unrelated textures behind TexAlloc's
 	 * improved policy. */
-	while(linearSpaceFree() < size * 2 && gMemoryPressureCallback &&
+	while(reclaimableLinearSpace() < size * 2 && gMemoryPressureCallback &&
 	      attempts++ < 128 && gMemoryPressureCallback(size * 2)){}
-	while(linearSpaceFree() < size * 2){
+	while(reclaimableLinearSpace() < size * 2){
 		if(!shrinkSomeTexture())
 			break;
 	}
 
-	if(!(ptr = linearAlloc(size))){
+	if(!(ptr = linearAlloc(size)) && waitGpuAndReleaseFrees())
+		ptr = linearAlloc(size);
+	if(!ptr){
 		printf("fuck you\n");
 		svcBreak(USERBREAK_PANIC);
 	}
@@ -183,6 +257,8 @@ shrinkSomeTexture()
 
 	/* what seems to work: */
 	memcpy(linearScratch, srcData, newSizeTotal);
+	/* The texture is rewritten in place below; the GPU must not be reading it. */
+	gpuSyncForCpuWrite();
 	linearFree(tex->data);
 	tex->data = linearAlloc(newSizeTotal);
 	assert(tex->data);
@@ -259,19 +335,23 @@ TexAlloc(Raster *raster, int w, int h, GPU_TEXCOLOR fmt, int mipmap)
 		 * at full quality, unlike shrinkSomeTexture(), which permanently discards
 		 * the top mip level. The game callback removes one LRU model/TXD per call. */
 		int attempts = 0;
-		while(linearSpaceFree() < targetFree && gMemoryPressureCallback &&
+		while(reclaimableLinearSpace() < targetFree && gMemoryPressureCallback &&
 		      attempts++ < 128 && gMemoryPressureCallback(targetFree)){}
 
 		/* Keep destructive shrinking as a last-resort compatibility fallback for
 		 * allocations that happen before streaming is ready or after all ordinary
 		 * resources have genuinely been exhausted. */
-		while(linearSpaceFree() < targetFree && shrinkSomeTexture()){}
+		while(reclaimableLinearSpace() < targetFree && shrinkSomeTexture()){}
 
 		bool allocated = C3D_TexInitWithParams(natras->tex, nil, params);
+		if(!allocated && waitGpuAndReleaseFrees())
+			allocated = C3D_TexInitWithParams(natras->tex, nil, params);
 		attempts = 0;
 		while(!allocated && gMemoryPressureCallback && attempts++ < 128 &&
-		      gMemoryPressureCallback(targetFree))
+		      gMemoryPressureCallback(targetFree)){
+			reclaimableLinearSpace();
 			allocated = C3D_TexInitWithParams(natras->tex, nil, params);
+		}
 		while(!allocated && shrinkSomeTexture())
 			allocated = C3D_TexInitWithParams(natras->tex, nil, params);
 
@@ -310,11 +390,11 @@ TexFree(C3DRaster *natras)
 
 #ifdef RW_3DS	
 	if(natras->onVram){
-		vramFree(ptr);
+		gpuFree(ptr, true);
 	}else{
 		LListNode *node = TexPoolRemove(natras);
 		free(node);
-		linearFree(ptr);
+		gpuFree(ptr, false);
 	}
 #else
 	free(ptr);

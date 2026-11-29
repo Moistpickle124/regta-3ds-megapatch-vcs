@@ -31,10 +31,10 @@ freeInstanceData(Geometry *geometry)
 
 	InstanceData *inst = header->inst;
 	for (i = 0; i < header->numMeshes; i++, inst++){
-		linearFree(inst->indexBuffer);
+		gpuFree(inst->indexBuffer, false);
 	}
 
-	linearFree(header->vertexBuffer);
+	gpuFree(header->vertexBuffer, false);
 	rwFree(header->inst);
 	rwFree(header);
 }

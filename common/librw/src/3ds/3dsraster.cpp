@@ -338,6 +338,7 @@ texSwizzle(Raster *raster, C3DRaster *natras, int level)
 	uint32   height = raster->height >> level;
 	uint32     *src = (uint32*)raster->pixels;
 	uint32     *dst = (uint32*)getImagePtr(natras->tex, level);
+	gpuSyncForCpuWrite();	// the previous frame may still sample this texture
 
 #ifdef RW_3DS
 	uint32      dim = GX_BUFFER_DIM(width, height);
@@ -364,6 +365,7 @@ texSwizzle(Raster *raster, C3DRaster *natras, int level)
 
 	memcpy(linearScratch, src, size);
 	GSPGPU_FlushDataCache(linearScratch, size);
+	closeIdleFrame();	// keep this transfer synchronous between grouped cameras
 	C3D_SyncDisplayTransfer(linearScratch, dim, dst, dim, flags);
 
 #else
@@ -408,6 +410,7 @@ texUnswizzle(Raster *raster, C3DRaster *natras)
 		GX_TRANSFER_OUT_FORMAT(transfer) |
 		GX_TRANSFER_SCALING(scale);
 
+	closeIdleFrame();	// read-back must complete before the memcpy
 	C3D_SyncDisplayTransfer(src, dim, linearScratch, dim, flags);
 	memcpy(dst, linearScratch, size);
 #else
@@ -932,6 +935,7 @@ createNativeRaster(void *object, int32 offset, int32)
 	ras->stereoFbo = nil;
 	ras->lastUsedSerial = 0;
 	ras->shrinkProtected = false;
+	ras->nameFlags = 0;
 #endif	
 	ras->fboMate = nil;
 	return object;
@@ -981,7 +985,7 @@ destroyNativeRaster(void *object, int32 offset, int32)
 			TexFree(natras);
 		}
 		if(natras->stereoBuf)
-			vramFree(natras->stereoBuf);
+			gpuFree(natras->stereoBuf, true);
 		if(natras->stereoFbo)
 			rwFree(natras->stereoFbo);
 		rwFree(natras->fbo);
@@ -1000,10 +1004,10 @@ destroyNativeRaster(void *object, int32 offset, int32)
 			oldfb->fboMate = nil;
 		}
 		if(natras->zbuf){
-			vramFree(natras->zbuf);
+			gpuFree(natras->zbuf, true);
 		}
 		if(natras->stereoBuf)
-			vramFree(natras->stereoBuf);
+			gpuFree(natras->stereoBuf, true);
 		break;
 	}
 
@@ -1143,6 +1147,7 @@ writeNativeTexture(Texture *tex, Stream *stream)
 	
 #ifdef RW_3DS
 	if(natras->onVram){
+		closeIdleFrame();
 		C3D_SyncTextureCopy((u32*)data, 0, linearScratch, 0, size, 8);
 		data = linearScratch;
 	}

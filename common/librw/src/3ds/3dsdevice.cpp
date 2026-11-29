@@ -178,6 +178,80 @@ static UniformObject uniformObject;
 static V3d cameraWorldOrigin = {0.0f, 0.0f, 0.0f};
 V3d getCameraWorldOrigin(void) { return cameraWorldOrigin; }
 static void profileFramePresented(void);
+
+#if defined(RE3_3DS_BUILD)
+#define PROFILE_DIR "sdmc:/3ds/re3/"
+#elif defined(RESTORIES_3DS_BUILD)
+#define PROFILE_DIR "sdmc:/3ds/relcs/"
+#else
+#define PROFILE_DIR "sdmc:/3ds/miami/"
+#endif
+
+/* ---- frame grouping (see rw3ds.h) ---- */
+static bool c3dFrameOpen;       // C3D_FrameBegin called, C3D_FrameEnd not yet
+static bool c3dCameraActive;    // between beginUpdate and endUpdate
+static int32 frameGroupDepth;     // nested groups (LCS reflections inside a frame)
+static int8 legacyPacing = -1;  // -1 unchecked
+
+static bool
+useLegacyPacing(void)
+{
+	if(legacyPacing < 0){
+		FILE *f = fopen(PROFILE_DIR "legacy_pacing.on", "rb");
+		legacyPacing = f != nil;
+		if(f) fclose(f);
+	}
+	return legacyPacing != 0;
+}
+
+static void
+endC3DFrame(void)
+{
+	if(!c3dFrameOpen)
+		return;
+	const uint64 profileEnd = profileTimerStart();
+	C3D_FrameEnd(0);
+	profileRecordZone(PROFILE_ZONE_FRAME_END, profileEnd);
+	c3dFrameOpen = false;
+}
+
+void
+beginFrameGroup(void)
+{
+	if(!useLegacyPacing())
+		frameGroupDepth++;
+}
+
+void
+endFrameGroup(void)
+{
+	if(frameGroupDepth > 0 && --frameGroupDepth > 0)
+		return;
+	/* Leave the frame open: the following showRaster queues the display
+	 * transfer inside it (asynchronous present) or closes it first. A frame
+	 * still open at the next beginUpdate is closed there. */
+	if(!asyncPresentEnabled())
+		closeIdleFrame();
+}
+
+bool
+c3dFrameIsOpen(void)
+{
+	return c3dFrameOpen;
+}
+
+bool
+asyncPresentEnabled(void)
+{
+	return !useLegacyPacing() && !stereoControlsActive();
+}
+
+void
+closeIdleFrame(void)
+{
+	if(!c3dCameraActive)
+		endC3DFrame();
+}
 static C3DMaterialState materialState;
 static bool32 ps2Graphics = PS2Graphics3DS::DefaultEnabled;
 static bool32 ps2FogCamera;
@@ -1868,14 +1942,26 @@ beginUpdate(Camera *cam)
 	// 3D: omit the fresh-VBlank wait before each camera submission.
 	// Flag 0 still waits for GPU completion before reusing dynamic buffers.
 	// 2D, transfer completion and paired eye presentation remain unchanged.
-	const uint64 profileBegin = profileTimerStart();
-	C3D_FrameBegin(stereoControlsActive() ? 0 : C3D_FRAME_SYNCDRAW);
-	profileRecordZone(PROFILE_ZONE_BEGIN_WAIT, profileBegin);
+	if(c3dFrameOpen && frameGroupDepth == 0)
+		endC3DFrame();	// left open by a group with no presentation after it
+	if(!c3dFrameOpen){
+		const uint64 profileBegin = profileTimerStart();
+		C3D_FrameBegin(stereoControlsActive() ? 0 : C3D_FRAME_SYNCDRAW);
+		profileRecordZone(PROFILE_ZONE_BEGIN_WAIT, profileBegin);
+		c3dFrameOpen = true;
+		// FrameBegin waited for the GPU queue: nothing still reads freed memory.
+		releaseDeferredGpuFrees();
+		/* The previous frame is now finished, so CPU-skinned instance buffers
+		 * can safely be reused without one ped overwriting another ped's
+		 * queued draw.  A grouped camera continues the same C3D frame, whose
+		 * earlier draws are still queued, so it must not reset these. */
+		resetSkinFrameBuffers();
+		resetIm3DFrameBuffers();
+	}else{
+		setIm3DBuffered(false);
+	}
+	c3dCameraActive = true;
 	resetVertexLayoutCache();
-	/* The previous frame is now finished, so CPU-skinned instance buffers can
-	 * safely be reused without one ped overwriting another ped's queued draw. */
-	resetSkinFrameBuffers();
-	resetIm3DFrameBuffers();
 
 	// View Matrix
 	Matrix inv;
@@ -1967,9 +2053,10 @@ beginUpdate(Camera *cam)
 static void
 endUpdate(Camera *cam)
 {
-	const uint64 profileEnd = profileTimerStart();
-	C3D_FrameEnd(0);
-	profileRecordZone(PROFILE_ZONE_FRAME_END, profileEnd);
+	c3dCameraActive = false;
+	if(frameGroupDepth > 0)
+		return;	// a later camera in this group continues the C3D frame
+	endC3DFrame();
 }
 
 static void
@@ -2044,6 +2131,29 @@ showRaster(Raster *raster, uint32 flags)
 	                           osGet3DSliderState() > 0.001f;
 	u32 *scr_ptr = (u32*)gfxGetFramebuffer(bottomScreen ? GFX_BOTTOM : GFX_TOP,
 		GFX_LEFT, NULL, NULL);
+
+	/* Asynchronous present (mono, grouped frame still open).  Queue the
+	 * transfer behind this frame's draws and let citro3d swap when the GX
+	 * queue drains, as C3D_FrameEnd does for linked targets.  The CPU then
+	 * returns to game logic while the GPU finishes, instead of blocking on
+	 * PPF; the next C3D_FrameBegin waits for the GPU and the swap. */
+	if(!presentStereo && c3dFrameOpen && !c3dCameraActive && asyncPresentEnabled()){
+		C3D_FrameSplit(0);
+		GX_DisplayTransfer(fbo_ptr, fbo_dim, scr_ptr, scr_dim,
+		                   DISPLAY_TRANSFER_FLAGS);
+		if(bottomScreen){
+			bottomPresentedThisFrame = true;
+			return;
+		}
+		C3D_FrameQueueSwap(true, bottomPresentedThisFrame);
+		bottomPresentedThisFrame = false;
+		endC3DFrame();
+		stereoPresentationCadence.presented(svcGetSystemTick(), false);
+		profileFramePresented();
+		return;
+	}
+	// The synchronous transfer below runs outside a frame.
+	closeIdleFrame();
 
 	GX_DisplayTransfer(fbo_ptr, fbo_dim,
 			   scr_ptr, scr_dim,
@@ -2197,13 +2307,6 @@ static uint32 profileFrames, profileFrameNumber, profileLateFrames;
 static uint64 profileWindowStart, profileLastPresent, profileMaxFrame;
 static float profileGpuMs, profileCpuMs, profileCmdBuf;
 
-#if defined(RE3_3DS_BUILD)
-#define PROFILE_DIR "sdmc:/3ds/re3/"
-#elif defined(RESTORIES_3DS_BUILD)
-#define PROFILE_DIR "sdmc:/3ds/relcs/"
-#else
-#define PROFILE_DIR "sdmc:/3ds/miami/"
-#endif
 
 void
 profileAddZone(ProfileZone zone, uint64 startTick)
@@ -2317,8 +2420,11 @@ static int
 stopC3D(void)
 {
 	closeFrameProfileLog();
+	frameGroupDepth = 0;
+	closeIdleFrame();
 	// HOME suspension disables VBlank callbacks. Drain GPU work, not refreshes.
 	C3D_FrameWaitDone();
+	releaseDeferredGpuFrees();
 	for(int eye = 0; eye < 2; ++eye){
 		if(ps2EyeTextureReady[eye]) C3D_TexDelete(&ps2EyeTexture[eye]);
 		ps2EyeTextureReady[eye] = ps2HistoryValid[eye] = false;

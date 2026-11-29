@@ -195,6 +195,9 @@ static void
 CopyVehicleReflection3DS(rw::Camera *camera, rw::Raster *source,
 	const rw::Matrix *captureMatrix)
 {
+	// Stay inside the scene's citro3d frame: the blit is ordered after the
+	// scene draws in the same GPU queue, without an extra vblank wait.
+	rw::c3d::beginFrameGroup();
 	RwCameraEndUpdate(Scene.camera);
 	rw::Matrix capture = *captureMatrix;
 	camera->getFrame()->transform(&capture, rw::COMBINEREPLACE);
@@ -202,6 +205,7 @@ CopyVehicleReflection3DS(rw::Camera *camera, rw::Raster *source,
 	source->renderFast(0, 0);
 	RwCameraEndUpdate(camera);
 	RwCameraBeginUpdate(Scene.camera);
+	rw::c3d::endFrameGroup();
 	DefinedState();
 }
 
@@ -679,10 +683,14 @@ DoRWStuffEndOfFrame(void)
 	CDebug::DisplayScreenStrings();	// custom
 	CDebug::DebugDisplayTextBuffer();
 	FlushObrsPrintfs();
+	// Top scene and lower screen share one citro3d frame: one vblank wait and
+	// one GPU submission instead of one per camera.
+	rw::c3d::beginFrameGroup();
 	RwCameraEndUpdate(Scene.camera);
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 	RenderBottomScreen();
 #endif
+	rw::c3d::endFrameGroup();
 	RsCameraShowRaster(Scene.camera);
 #ifndef MASTER
 	char s[48];

@@ -246,6 +246,16 @@ void C3D_FrameEnd(u8 flags)
 	gxCmdQueueRun(&ctx->gxQueue);
 }
 
+// REGTA: present a manually queued display transfer the way C3D_FrameEnd
+// presents linked render targets: swap once the GX queue has drained.  Call
+// inside a frame (queue stopped), after queueing the transfers.
+void C3D_FrameQueueSwap(bool top, bool bottom)
+{
+	if (!inFrame) return;
+	if (top) needSwapTop = true;
+	if (bottom) needSwapBot = true;
+}
+
 void C3D_FrameEndHook(void (* hook)(void*), void* param)
 {
 	frameEndCb = hook;

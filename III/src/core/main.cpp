@@ -795,10 +795,14 @@ DoRWStuffEndOfFrame(void)
 	CDebug::DisplayScreenStrings();	// custom
 	CDebug::DebugDisplayTextBuffer();
 	FlushObrsPrintfs();
+	// Top scene and lower screen share one citro3d frame: one vblank wait and
+	// one GPU submission instead of one per camera.
+	rw::c3d::beginFrameGroup();
 	RwCameraEndUpdate(Scene.camera);
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 	RenderBottomRadar();
 #endif
+	rw::c3d::endFrameGroup();
 	RsCameraShowRaster(Scene.camera);
 #ifndef MASTER
 	char s[48];
