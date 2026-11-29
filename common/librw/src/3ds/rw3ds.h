@@ -163,7 +163,7 @@ enum ProfileZone
 	PROFILE_ZONE_COUNT
 };
 void profileAddZone(ProfileZone zone, uint64 startTick);
-void profileCount(int which);  // 0 skin overflow skipped, 1 near plane clamped
+void profileCount(int which);  // 0 skin overflow skipped, 1 near plane clamped, 2 world-less top frame
 inline uint64 profileTimerStart(void) { return gFrameProfileOn ? svcGetSystemTick() : 0; }
 inline void profileRecordLogicFrame(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_LOGIC, t); }
 inline void profileRecordGameplay(uint64 t) { if(t) profileAddZone(PROFILE_ZONE_GAMEPLAY, t); }
@@ -368,9 +368,9 @@ V3d getCameraWorldOrigin(void);
  * falls off as depth^2 / near, so those values make distant coplanar faces
  * z-fight.  Game-side culling keeps the camera's own value. */
 static const float32 MIN_GPU_NEAR_PLANE = 0.1f;
-inline float32 gpuNearPlane(float32 cameraNear) {
-	return cameraNear < MIN_GPU_NEAR_PLANE ? MIN_GPU_NEAR_PLANE : cameraNear;
-}
+/* Off when <game data dir>/no_nearclamp.on exists (A/B testing).  Never
+ * clamps a camera whose far plane is not well beyond the clamp. */
+float32 gpuNearPlane(float32 cameraNear, float32 cameraFar);
 int32 setLights(WorldLights *lightData);
 RGBAf getCurrentAmbientLight(void);
 

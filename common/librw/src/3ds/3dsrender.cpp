@@ -223,7 +223,7 @@ vehicleDecalDepthOffset(Atomic *atomic)
 	Camera *camera = (Camera*)engine->currentCamera;
 	if(camera == nil || camera->projection != Camera::PERSPECTIVE)
 		return 0.0f;
-	const float near = gpuNearPlane(camera->nearPlane), far = camera->farPlane;
+	const float near = gpuNearPlane(camera->nearPlane, camera->farPlane), far = camera->farPlane;
 	if(!(near > 0.0f && far > near)) return 0.0f;
 	const Matrix &view = *camera->getFrame()->getLTM();
 	const Sphere &bounds = *atomic->getWorldBoundingSphere();

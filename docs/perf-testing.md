@@ -11,6 +11,7 @@ the workflow only, for before/after comparisons.
 | --- | --- |
 | `perf_log.on` | Writes one line per second to `perf_log.txt` in the same folder. |
 | `legacy_pacing.on` | Restores the old per-camera frames and synchronous present (A/B test). |
+| `no_nearclamp.on` | Turns off the 0.1 GPU near-plane clamp (A/B test for the black-world flash). |
 
 Folders: `sdmc:/3ds/miami/` or `sdmc:/3ds/revc/` (VC, whichever holds the data), `sdmc:/3ds/re3/` (III), `sdmc:/3ds/relcs/` (LCS).
 
@@ -24,7 +25,10 @@ Folders: `sdmc:/3ds/miami/` or `sdmc:/3ds/revc/` (VC, whichever holds the data),
   command-buffer use.
 - `draws ...`, `verts`: per-frame draw calls by class and vertex count.
 - `skinskip`: overflow peds skipped instead of torn. `nearclamp`: frames where
-  the GPU near plane was raised to 0.1. `linfree`: free linear memory.
+  the GPU near plane was raised to 0.1. `noworld`: top-screen frames that drew
+  HUD but no world meshes; the first one each second also gets a `!` line with
+  the camera's near/far/fog, position and active switches. `linfree`: free
+  linear memory.
 
 ## Test spots
 - VC: Ocean Drive on foot and driving; Starfish Island; Ocean Beach water while

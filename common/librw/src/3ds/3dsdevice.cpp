@@ -179,6 +179,8 @@ static UniformObject uniformObject;
 static V3d cameraWorldOrigin = {0.0f, 0.0f, 0.0f};
 V3d getCameraWorldOrigin(void) { return cameraWorldOrigin; }
 static void profileFramePresented(void);
+static void profileTopCameraBegin(Camera *cam);
+static void profileTopCameraEnd(Camera *cam);
 
 /* Game data folder on the SD card, used for the perf_log/legacy_pacing switch
  * files.  VC uses /3ds/miami and falls back to /3ds/revc, the same order as
@@ -214,6 +216,7 @@ static bool c3dFrameOpen;       // C3D_FrameBegin called, C3D_FrameEnd not yet
 static bool c3dCameraActive;    // between beginUpdate and endUpdate
 static int32 frameGroupDepth;     // nested groups (LCS reflections inside a frame)
 static int8 legacyPacing = -1;  // -1 unchecked
+static int8 nearClampOff = -1;  // -1 unchecked
 static u32 lastFrameBeginVBlank;
 
 static bool
@@ -225,6 +228,20 @@ useLegacyPacing(void)
 		if(f) fclose(f);
 	}
 	return legacyPacing != 0;
+}
+
+float32
+gpuNearPlane(float32 cameraNear, float32 cameraFar)
+{
+	if(nearClampOff < 0){
+		FILE *f = openGameDataFile("no_nearclamp.on", "rb");
+		nearClampOff = f != nil;
+		if(f) fclose(f);
+	}
+	if(nearClampOff || cameraNear >= MIN_GPU_NEAR_PLANE ||
+	   !(cameraFar > MIN_GPU_NEAR_PLANE * 20.0f))
+		return cameraNear;
+	return MIN_GPU_NEAR_PLANE;
 }
 
 static void
@@ -2001,6 +2018,7 @@ beginUpdate(Camera *cam)
 		setIm3DBuffered(false);
 	}
 	c3dCameraActive = true;
+	profileTopCameraBegin(cam);
 	resetVertexLayoutCache();
 
 	// View Matrix
@@ -2034,7 +2052,7 @@ beginUpdate(Camera *cam)
 	// Projection Matrix
 	float32 far   = cam->farPlane;
 	float32 near  = cam->projection == Camera::PERSPECTIVE ?
-		gpuNearPlane(cam->nearPlane) : cam->nearPlane;
+		gpuNearPlane(cam->nearPlane, cam->farPlane) : cam->nearPlane;
 	if(near != cam->nearPlane)
 		profileCount(1);
 	float32 invwx = 1.0f/cam->viewWindow.x;
@@ -2093,6 +2111,7 @@ beginUpdate(Camera *cam)
 static void
 endUpdate(Camera *cam)
 {
+	profileTopCameraEnd(cam);
 	c3dCameraActive = false;
 	if(frameGroupDepth > 0)
 		return;	// a later camera in this group continues the C3D frame
@@ -2347,13 +2366,51 @@ closeC3D(void)
 bool gFrameProfileOn;
 uint32 gProfileDraws[5], gProfileVerts[5];
 static uint64 profileZoneTicks[PROFILE_ZONE_COUNT];
-static uint32 profileCounters[2];
+static uint32 profileCounters[3];
+static uint32 profileTopWorldDraws, profileTopIm2DDraws;
+static uint64 profileLastZeroWorldEvent;
 static FILE *profileLog;
 static bool profileChecked;
 static uint32 profileFrames, profileFrameNumber, profileLateFrames;
 static uint64 profileWindowStart, profileLastPresent, profileMaxFrame;
 static float profileGpuMs, profileCpuMs, profileCmdBuf;
 
+
+/* Diagnostics for "world goes black, HUD stays": a top-screen camera frame
+ * that drew 2D (HUD) but no world meshes.  Counted per second, with one
+ * detail line per second in perf_log.txt. */
+static void
+profileTopCameraBegin(Camera *cam)
+{
+	if(!gFrameProfileOn || !isTopCamera(cam))
+		return;
+	profileTopWorldDraws = gProfileDraws[PROFILE_DRAW_WORLD] + gProfileDraws[PROFILE_DRAW_MATFX] +
+		gProfileDraws[PROFILE_DRAW_SKIN];
+	profileTopIm2DDraws = gProfileDraws[PROFILE_DRAW_IM2D];
+}
+
+static void
+profileTopCameraEnd(Camera *cam)
+{
+	if(!gFrameProfileOn || !isTopCamera(cam) || profileLog == nil)
+		return;
+	const uint32 world = gProfileDraws[PROFILE_DRAW_WORLD] + gProfileDraws[PROFILE_DRAW_MATFX] +
+		gProfileDraws[PROFILE_DRAW_SKIN];
+	if(world != profileTopWorldDraws || gProfileDraws[PROFILE_DRAW_IM2D] == profileTopIm2DDraws)
+		return;
+	profileCounters[2]++;
+	const uint64 now = svcGetSystemTick();
+	if(now - profileLastZeroWorldEvent < (uint64)SYSCLOCK_ARM11)
+		return;
+	profileLastZeroWorldEvent = now;
+	const V3d &pos = cam->getFrame()->getLTM()->pos;
+	fprintf(profileLog, "! f %lu top frame drew HUD but no world: near %.3f (gpu %.3f) far %.1f "
+		"fog %.1f pos %.0f %.0f %.0f pacing %s nearclamp %s\n",
+		(unsigned long)profileFrameNumber, cam->nearPlane,
+		gpuNearPlane(cam->nearPlane, cam->farPlane), cam->farPlane, cam->fogPlane,
+		pos.x, pos.y, pos.z, useLegacyPacing() ? "legacy" : "new",
+		nearClampOff > 0 ? "off" : "on");
+}
 
 void
 profileAddZone(ProfileZone zone, uint64 startTick)
@@ -2428,7 +2485,7 @@ profileFramePresented(void)
 		"beginwait %4.1f end %4.1f ppf %4.1f pace %4.1f | "
 		"gpu %4.1f c3dcpu %4.1f cmdbuf %2.0f%% | "
 		"draws world %lu skin %lu matfx %lu im2d %lu im3d %lu verts %lu | "
-		"skinskip %lu nearclamp %lu linfree %luK\n",
+		"skinskip %lu nearclamp %lu noworld %lu linfree %luK\n",
 		(unsigned long)profileFrameNumber, n * 1000.0f / windowMs, windowMs / n,
 		profileTicksToMs(profileMaxFrame), (unsigned long)profileLateFrames,
 		z[PROFILE_ZONE_LOGIC], z[PROFILE_ZONE_GAMEPLAY], z[PROFILE_ZONE_AUDIO],
@@ -2442,6 +2499,7 @@ profileFramePresented(void)
 		(unsigned long)((gProfileVerts[0] + gProfileVerts[1] + gProfileVerts[2] +
 		                 gProfileVerts[3] + gProfileVerts[4]) / profileFrames),
 		(unsigned long)profileCounters[0], (unsigned long)profileCounters[1],
+		(unsigned long)profileCounters[2],
 		(unsigned long)(linearSpaceFree() >> 10));
 	fflush(profileLog);
 
