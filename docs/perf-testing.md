@@ -12,7 +12,7 @@ the workflow only, for before/after comparisons.
 | `perf_log.on` | Writes one line per second to `perf_log.txt` in the same folder. |
 | `legacy_pacing.on` | Restores the old per-camera frames and synchronous present (A/B test). |
 
-Folders: `sdmc:/3ds/miami/` (VC), `sdmc:/3ds/re3/` (III), `sdmc:/3ds/relcs/` (LCS).
+Folders: `sdmc:/3ds/miami/` or `sdmc:/3ds/revc/` (VC, whichever holds the data), `sdmc:/3ds/re3/` (III), `sdmc:/3ds/relcs/` (LCS).
 
 ## perf_log.txt fields (per-frame averages over ~1 s)
 - `fps`, `frame`, `max`, `late>36ms`: presented frame rate and pacing.

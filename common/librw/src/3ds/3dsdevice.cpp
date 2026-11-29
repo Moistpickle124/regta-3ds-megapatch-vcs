@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
@@ -179,13 +180,34 @@ static V3d cameraWorldOrigin = {0.0f, 0.0f, 0.0f};
 V3d getCameraWorldOrigin(void) { return cameraWorldOrigin; }
 static void profileFramePresented(void);
 
+/* Game data folder on the SD card, used for the perf_log/legacy_pacing switch
+ * files.  VC uses /3ds/miami and falls back to /3ds/revc, the same order as
+ * the startup chdir in miami/src/skel/3ds/3ds.cpp. */
+static const char*
+gameDataDir(void)
+{
 #if defined(RE3_3DS_BUILD)
-#define PROFILE_DIR "sdmc:/3ds/re3/"
+	return "sdmc:/3ds/re3/";
 #elif defined(RESTORIES_3DS_BUILD)
-#define PROFILE_DIR "sdmc:/3ds/relcs/"
+	return "sdmc:/3ds/relcs/";
 #else
-#define PROFILE_DIR "sdmc:/3ds/miami/"
+	static const char *dir;
+	if(dir == nil){
+		struct stat st;
+		dir = stat("sdmc:/3ds/miami", &st) == 0 && S_ISDIR(st.st_mode) ?
+			"sdmc:/3ds/miami/" : "sdmc:/3ds/revc/";
+	}
+	return dir;
 #endif
+}
+
+static FILE*
+openGameDataFile(const char *name, const char *mode)
+{
+	char path[64];
+	snprintf(path, sizeof(path), "%s%s", gameDataDir(), name);
+	return fopen(path, mode);
+}
 
 /* ---- frame grouping (see rw3ds.h) ---- */
 static bool c3dFrameOpen;       // C3D_FrameBegin called, C3D_FrameEnd not yet
@@ -197,7 +219,7 @@ static bool
 useLegacyPacing(void)
 {
 	if(legacyPacing < 0){
-		FILE *f = fopen(PROFILE_DIR "legacy_pacing.on", "rb");
+		FILE *f = openGameDataFile("legacy_pacing.on", "rb");
 		legacyPacing = f != nil;
 		if(f) fclose(f);
 	}
@@ -2337,11 +2359,11 @@ static void
 profileCheckEnabled(void)
 {
 	profileChecked = true;
-	FILE *flag = fopen(PROFILE_DIR "perf_log.on", "rb");
+	FILE *flag = openGameDataFile("perf_log.on", "rb");
 	if(flag == nil)
 		return;
 	fclose(flag);
-	profileLog = fopen(PROFILE_DIR "perf_log.txt", "w");
+	profileLog = openGameDataFile("perf_log.txt", "w");
 	if(profileLog == nil)
 		return;
 	fprintf(profileLog, "perf log, built " __DATE__ " " __TIME__
