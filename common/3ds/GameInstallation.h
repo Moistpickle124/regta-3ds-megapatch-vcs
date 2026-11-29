@@ -43,7 +43,9 @@ inline bool
 validate(Game game, void (*service)() = 0)
 {
 	const char *core[] = {"models/gta3.img", "models/gta3.dir", "models/fonts.txd", "data/main.scm"};
-	for(unsigned i = 0; i < sizeof(core) / sizeof(core[0]); ++i)
+	// reVCS runs without main.scm (free roam) while its scripts are not converted.
+	const unsigned numCore = game == VCS ? 3 : sizeof(core) / sizeof(core[0]);
+	for(unsigned i = 0; i < numCore; ++i)
 		if(!present(core[i])) return failure(core[i], "Missing or empty file");
 	const char *world = game == III ? "data/gta3.dat" : game == VC ? "data/gta_vc.dat" :
 		game == LCS ? "data/gta_lcs.dat" : "data/gta_vcs.dat";
