@@ -44,14 +44,9 @@ pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	 * audio stuttered in busy scenes.  Prefer the New 3DS's core 2 (shared
 	 * with the mostly idle SD reader and stream decoders, which run at 0x31),
 	 * then core 1 with a 30% app time slice, then the original placement. */
-	Thread t = NULL;
-#if __NEWLIB__ >= 4
-	/* Only with the LightLock mutexes below: the older kernel-mutex branch
-	 * passes a pointer as the handle, so true parallelism would be unsafe. */
-	t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, 2, false);
+	Thread t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, 2, false);
 	if(t == NULL && R_SUCCEEDED(APT_SetAppCpuTimeLimit(30)))
 		t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, 1, false);
-#endif
 	if(t == NULL)
 		t = threadCreate((ThreadFunc)start_routine, arg, 1024*128, 0x30, -1, false);
 	*thread = (pthread_t)t;
@@ -89,6 +84,19 @@ pthread_mutexattr_destroy(pthread_mutexattr_t *mutex)
 	return 0;
 }
 
+#if !(__NEWLIB__ >= 4)
+/* newlib 3 (devkitARM r55): the mutex object stores a kernel mutex handle.
+ * The calls below used to pass the object's *address* as the handle, so every
+ * lock and unlock failed immediately and OpenAL ran without locking. */
+_Static_assert(sizeof(pthread_mutex_t) >= sizeof(Handle),
+               "pthread_mutex_t must be able to hold a kernel handle");
+static inline Handle *
+ctrMutexHandle(pthread_mutex_t *mutex)
+{
+	return (Handle*)mutex;
+}
+#endif
+
 int
 pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
 {
@@ -99,7 +107,7 @@ pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
 	else
 		LightLock_Init(&mutex->normal);
 #else
-	svcCreateMutex(mutex, false);
+	svcCreateMutex(ctrMutexHandle(mutex), false);
 #endif
 	return 0;
 }
@@ -107,6 +115,10 @@ pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
 int
 pthread_mutex_destroy(pthread_mutex_t *mutex)
 {
+#if !(__NEWLIB__ >= 4)
+	svcCloseHandle(*ctrMutexHandle(mutex));
+	*ctrMutexHandle(mutex) = 0;
+#endif
 	return 0;
 }
 
@@ -119,7 +131,7 @@ pthread_mutex_lock(pthread_mutex_t *mutex)
 	else
 		LightLock_Lock(&mutex->normal);
 #else
-	svcWaitSynchronization(mutex, S64_MAX);
+	svcWaitSynchronization(*ctrMutexHandle(mutex), S64_MAX);
 #endif
 	return 0;
 }
@@ -133,7 +145,7 @@ pthread_mutex_unlock(pthread_mutex_t *mutex)
 	else
 		LightLock_Unlock(&mutex->normal);
 #else
-	svcReleaseMutex(mutex);
+	svcReleaseMutex(*ctrMutexHandle(mutex));
 #endif
 	return 0;
 }
