@@ -38,8 +38,8 @@ AmbientPedScale3DS(void)
 {
 	#ifdef _3DS
 	if(rw::c3d::stereoControlsActive())
-		return rw::c3d::performanceModeActive() ? 0.60f : 0.80f;
-	return rw::c3d::performanceModeActive() ? 0.55f : 1.0f;
+		return 0.80f;
+	return 1.0f;
 #else
 	return 1.0f;
 #endif
@@ -50,7 +50,7 @@ PedDespawnScale3DS(void)
 {
 #ifdef _3DS
 	if(rw::c3d::stereoControlsActive())
-		return rw::c3d::performanceModeActive() ? 0.70f : 0.82f;
+		return 0.82f;
 #endif
 	return 1.0f;
 }

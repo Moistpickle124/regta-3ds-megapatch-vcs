@@ -32,7 +32,7 @@
 static int32
 GetActiveParticleLimit3DS(void)
 {
-	return EffectBudget3DS::Limit(rw::c3d::performanceModeActive() ? 160 : MAX_ACTIVE_PARTICLES_3DS);
+	return EffectBudget3DS::Limit(MAX_ACTIVE_PARTICLES_3DS);
 }
 #endif
 

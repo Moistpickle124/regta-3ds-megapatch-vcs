@@ -173,11 +173,8 @@ CVisibilityPlugins::SetRenderWareCamera(RwCamera *camera)
 	float pedDetail = 1.0f;
 #ifdef _3DS
 	if(rw::c3d::stereoControlsActive()){
-		vehicleDetail = rw::c3d::performanceModeActive() ? 0.75f : 0.90f;
-		pedDetail = rw::c3d::performanceModeActive() ? 0.35f : 0.50f;
-	}else if(rw::c3d::performanceModeActive()){
-		vehicleDetail = 0.80f;
-		pedDetail = 0.55f;
+		vehicleDetail = 0.90f;
+		pedDetail = 0.50f;
 	}
 #endif
 #ifdef _3DS

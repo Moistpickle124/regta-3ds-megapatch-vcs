@@ -98,8 +98,8 @@ AmbientCarScale3DS(void)
 {
 #ifdef _3DS
 	if(rw::c3d::stereoControlsActive())
-		return rw::c3d::performanceModeActive() ? 0.55f : 0.70f;
-	return rw::c3d::performanceModeActive() ? 0.75f : 1.0f;
+		return 0.70f;
+	return 1.0f;
 #else
 	return 1.0f;
 #endif

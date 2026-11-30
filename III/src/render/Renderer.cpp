@@ -141,10 +141,6 @@ CRenderer::GetNew3DSWorldLodScale(CSimpleModelInfo *mi, int16 modelId, CEntity *
 		else
 			profileScale = Min(profileScale, 0.55f);
 	}
-	if(!rw::c3d::performanceModeActive() || WorldDrawDistance3DS::IsIsland(mi->GetModelName()))
-		;
-	else
-		profileScale *= rw::c3d::stereoControlsActive() ? 1.0f : 0.65f;
 	/* Stereo depth depends heavily on nearby silhouettes.  Keep small props in
 	 * the forward hemisphere at a useful range and spend the reduced budget on
 	 * objects behind the camera instead. */
@@ -153,10 +149,10 @@ CRenderer::GetNew3DSWorldLodScale(CSimpleModelInfo *mi, int16 modelId, CEntity *
 		const float distance = offset.Magnitude();
 		const bool small = ent->GetBoundRadius() < 12.0f;
 		const bool stereo = rw::c3d::stereoControlsActive();
-		const float frontScale = stereo ? (small ? (rw::c3d::performanceModeActive() ? 0.70f : 0.85f) : 0.55f) : scale;
+		const float frontScale = stereo ? (small ? 0.85f : 0.55f) : scale;
 		profileScale = WorldDrawDistance3DS::WorldFrontScale(profileScale, Min(scale, frontScale),
 			distance, DotProduct(offset, TheCamera.GetForward()), ent->GetBoundRadius(),
-			stereo || rw::c3d::performanceModeActive());
+			stereo);
 	}
 	if(!WorldDrawDistance3DS::IsIsland(mi->GetModelName()))
 		profileScale *= CrowdDrawBudget3DS::DetailFactor(ent, mi->m_noFade);

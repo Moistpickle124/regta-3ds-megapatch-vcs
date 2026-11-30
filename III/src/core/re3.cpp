@@ -505,15 +505,10 @@ bool LoadINISettings()
 	ReadIniIfExists("Graphics", "AspectRatio", &FrontEndMenuManager.m_PrefsUseWideScreen);
 	bool ps2Graphics = PS2Graphics3DS::DefaultEnabled;
 	bool stereoExtendedDepth = true;
-	bool performanceMode2D = false;
-	bool performanceMode3D = false;
 	ReadIniIfExists("Graphics", "PS2Graphics", &ps2Graphics);
 	ReadIniIfExists("Graphics", "StereoExtendedDepth", &stereoExtendedDepth);
-	ReadIniIfExists("Graphics", "PerformanceMode2D", &performanceMode2D);
-	ReadIniIfExists("Graphics", "PerformanceMode3D", &performanceMode3D);
 	rw::c3d::setPS2Graphics(ps2Graphics);
 	rw::c3d::setStereoExtendedDepth(stereoExtendedDepth);
-	rw::c3d::set3DSPerformanceModes(performanceMode2D, performanceMode3D);
 	ReadIniIfExists("Graphics", "VSync", &FrontEndMenuManager.m_PrefsVsyncDisp);
 	ReadIniIfExists("Graphics", "FrameLimiter", &FrontEndMenuManager.m_PrefsFrameLimiter);
 	ReadIniIfExists("Graphics", "Trails", &CMBlur::BlurOn);
@@ -608,10 +603,6 @@ void SaveINISettings()
 	StoreIni("Graphics", "PS2Graphics", rw::c3d::ps2GraphicsEnabled() != 0);
 	StoreIni("Graphics", "StereoExtendedDepth",
 	         rw::c3d::stereoExtendedDepthEnabled() != 0);
-	StoreIni("Graphics", "PerformanceMode2D",
-	         rw::c3d::performanceMode2DEnabled() != 0);
-	StoreIni("Graphics", "PerformanceMode3D",
-	         rw::c3d::performanceMode3DEnabled() != 0);
 	StoreIni("Graphics", "VSync", FrontEndMenuManager.m_PrefsVsyncDisp);
 	StoreIni("Graphics", "FrameLimiter", FrontEndMenuManager.m_PrefsFrameLimiter);
 	StoreIni("Graphics", "Trails", CMBlur::BlurOn);

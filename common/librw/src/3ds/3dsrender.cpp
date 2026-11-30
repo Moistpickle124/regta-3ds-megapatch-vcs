@@ -337,7 +337,7 @@ drawInst_GSemu(InstanceDataHeader *header, InstanceData *inst, ProfileDrawClass 
 		if(zwrite){
 			alpharef = rw::GetRenderState(rw::ALPHATESTREF);
 			gsalpharef = rw::GetRenderState(rw::GSALPHATESTREF);
-			if((stereoRenderActive() || performanceModeActive()) && !needsBlendedAlphaPass(inst, drawClass)){
+			if(stereoRenderActive() && !needsBlendedAlphaPass(inst, drawClass)){
 				/* The PS2 FB_ONLY emulation normally submits alpha-tested
 				 * geometry twice.  In stereo that becomes four draws, mostly
 				 * to preserve a soft fringe only a pixel wide on the 3DS.

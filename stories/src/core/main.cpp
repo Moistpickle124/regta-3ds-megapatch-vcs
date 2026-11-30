@@ -1743,9 +1743,8 @@ RenderEffects(void)
 	CShadows::RenderStaticShadows();
 	CShadows::RenderStoredShadows();
 #ifdef RW_3DS
-	const bool performanceProfile = rw::c3d::performanceModeActive();
 	CSkidmarks::Render();
-	if(!performanceProfile && !rw::c3d::stereoControlsActive()){
+	if(!rw::c3d::stereoControlsActive()){
 		CAntennas::Render();
 	}
 	CRubbish::Render();
@@ -1762,8 +1761,7 @@ RenderEffects(void)
 	CPointLights::RenderFogEffect();
 #endif
 #ifdef RW_3DS
-	if(!performanceProfile)
-		CMovingThings::Render();
+	CMovingThings::Render();
 #else
 	CMovingThings::Render();
 #endif
