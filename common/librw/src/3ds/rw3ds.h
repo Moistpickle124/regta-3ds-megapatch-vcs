@@ -116,6 +116,13 @@ bool32 ps2GraphicsEnabled(void);
 void setPS2Graphics(bool32 enabled);
 void preparePS2GraphicsColour(int32 game, float32 red, float32 green, float32 blue, float32 alpha = 30.0f);
 void setPS2WorldRange(float32 range);
+// Fog at the world range, 0..1 (default 0.85, so skylines keep some contrast).
+void setPS2FogMaximum(float32 maximum);
+// Leeds world lighting (reVCS): lit world buildings on the ambient-only path
+// use prelight * (red, green, blue)/255 + ambient instead of prelight + ambient.
+void setLeedsWorldLighting(bool32 enabled, float32 red, float32 green, float32 blue);
+bool32 selectPrelitScale(Atomic *atomic);
+void resetPrelitScale(void);
 float32 ps2WorldRange(void);
 void setPS2SilhouetteWeight(float32 weight);
 float32 ps2SilhouetteWeight(Atomic *atomic);

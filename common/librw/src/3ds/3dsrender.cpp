@@ -599,6 +599,7 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 		ps2SilhouetteShader = Shader::create(VSH_PRG_DEFAULT, silhouetteCombiner, true);
 	if(!ps2SilhouetteShader) silhouette = 0.0f;
 	if(silhouette < 1.0f) lightingCB(atomic);
+	const bool32 leedsLit = selectPrelitScale(atomic);
 
 	setAttribPointers(header);
 	// Keep each eye's material order, but bind its framebuffer only once per
@@ -653,6 +654,8 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 		// Restore the cached null-texture binding for subsequent immediate draws.
 		if(silhouette >= 1.0f) C3D_TexBind(0, &whitetex);
 	}
+	// Other render paths share the uniform; never leave the Leeds scale set.
+	if(leedsLit) resetPrelitScale();
 	if(canopyBlend>0.f){
 		if(canopyBlend<1.f) SetRenderState(ZWRITEENABLE,0);
 		renderVegetationProxy(atomic,header->vegetationProxy,canopyBlend);

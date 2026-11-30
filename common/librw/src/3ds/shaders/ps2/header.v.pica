@@ -37,6 +37,11 @@
 .fvec u_ambLight
 .fvec u_matColor
 .fvec u_surfProps
+;; Weight of the prelight colour on the ambient-only path (unlit world).
+;; 1/255 unless a game opts in; reVCS uses Leeds world lighting (prelight x
+;; timecycle ambient x2). Declared right after u_surfProps in both headers so
+;; the two shader bundles agree on its register.
+.fvec u_prelitScale
 
 
 .alias surfAmbient  u_surfProps.x

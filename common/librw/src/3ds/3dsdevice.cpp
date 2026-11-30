@@ -309,6 +309,7 @@ static bool32 ps2FogTextureBound;
 static C3D_TexEnv finalRenderStageCache;
 static bool32 finalRenderStageValid;
 static float32 ps2FogParams[4] = {0.0f, 0.0f, 0.5f, 0.0f};
+static uint8 ps2FogMaximum = 217;	// 85%: skylines keep 15% contrast
 static int32 ps2GraphicsGame = PS2Graphics3DS::GTAIII;
 static float32 ps2OrdinaryWorldRange;
 static float32 ps2ColourGain[3] = {1.0f, 1.0f, 1.0f};
@@ -1546,6 +1547,55 @@ setStereoExtendedDepth(bool32 extendedDepth)
 	stereoExtendedDepth = extendedDepth;
 }
 
+// Prelight weight on the ambient-only shader path (u_prelitScale). The
+// default, 1/255, is the original "prelight + ambient". A game can opt in to
+// Leeds world lighting, where lit world buildings use prelight * scale +
+// ambient: the PS2/PSP building pipe multiplies the vertex colour by the
+// timecycle ambient and adds the emissive colour (reVCS).
+static const float32 defaultPrelitScale[4] = {1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f};
+static float32 leedsPrelitScale[4] = {1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f};
+static bool32 leedsWorldLighting;
+static float32 uploadedPrelitScale[4];
+static bool32 uploadedPrelitScaleValid;
+
+static void
+uploadPrelitScale(const float32 *scale)
+{
+	if(uploadedPrelitScaleValid &&
+	   memcmp(uploadedPrelitScale, scale, sizeof(uploadedPrelitScale)) == 0)
+		return;
+	memcpy(uploadedPrelitScale, scale, sizeof(uploadedPrelitScale));
+	c3dUniform4fv(U(u_prelitScale), 1, uploadedPrelitScale);
+	uploadedPrelitScaleValid = true;
+}
+
+void
+setLeedsWorldLighting(bool32 enabled, float32 red, float32 green, float32 blue)
+{
+	leedsWorldLighting = enabled;
+	leedsPrelitScale[0] = red / 255.0f;
+	leedsPrelitScale[1] = green / 255.0f;
+	leedsPrelitScale[2] = blue / 255.0f;
+	leedsPrelitScale[3] = 1.0f / 255.0f;	// vertex alpha is unchanged
+}
+
+bool32
+selectPrelitScale(Atomic *atomic)
+{
+	// Only lit geometry of world buildings: unlit additive shells (night
+	// lights) and every actor, prop and effect keep the original weighting.
+	const bool32 leeds = leedsWorldLighting && entityRenderStyle.worldBuilding &&
+		(atomic->geometry->flags & Geometry::LIGHT);
+	uploadPrelitScale(leeds ? leedsPrelitScale : defaultPrelitScale);
+	return leeds;
+}
+
+void
+resetPrelitScale(void)
+{
+	uploadPrelitScale(defaultPrelitScale);
+}
+
 bool32 ps2GraphicsEnabled(void) { return ps2Graphics; }
 
 void
@@ -1870,6 +1920,40 @@ preparePS2GraphicsColour(int32 game, float32 red, float32 green, float32 blue, f
 	ps2FogColourCompensation[0] = PS2Graphics3DS::FogColourCompensation(game, red, ps2ColourGain[0]);
 	ps2FogColourCompensation[1] = PS2Graphics3DS::FogColourCompensation(game, green, ps2ColourGain[1]);
 	ps2FogColourCompensation[2] = PS2Graphics3DS::FogColourCompensation(game, blue, ps2ColourGain[2]);
+}
+
+// The fog ramp is a 4 KiB linearly sampled alpha texture (alpha is the first
+// byte of native ABGR texels), 0 at the fog start rising to `maximum` at the
+// world range. The default clamps the haze itself, not just its distance
+// coordinate, so skyline LODs beyond the ordinary budget keep outline contrast.
+static void
+fillPS2FogTexture(uint8 maximum)
+{
+	uint8 *pixels = (uint8*)ps2FogTexture.data;
+	for(unsigned y = 0; y < 8; ++y) for(unsigned x = 0; x < 128; ++x){
+		unsigned morton = 0;
+		for(unsigned bit = 0; bit < 3; ++bit){
+			morton |= ((x >> bit) & 1) << (2 * bit);
+			morton |= ((y >> bit) & 1) << (2 * bit + 1);
+		}
+		const unsigned offset = ((x >> 3) * 64 + morton) * 4;
+		pixels[offset] = (x * maximum + 63) / 127;
+		pixels[offset+1] = pixels[offset+2] = pixels[offset+3] = 255;
+	}
+	C3D_TexFlush(&ps2FogTexture);
+}
+
+void
+setPS2FogMaximum(float32 maximum)
+{
+	const uint8 value = (uint8)(PS2Graphics3DS::Maximum(0.0f,
+		PS2Graphics3DS::Minimum(1.0f, maximum)) * 255.0f + 0.5f);
+	if(value == ps2FogMaximum) return;
+	ps2FogMaximum = value;
+	// Set once at start-up by the games that use it; a change mid-frame
+	// would at worst mix two ramps for that frame.
+	if(ps2FogTextureReady)
+		fillPS2FogTexture(value);
 }
 
 void
@@ -2569,27 +2653,16 @@ initC3D(void)
 	// A 4 KiB, linearly sampled alpha ramp. Initialise all texels before any
 	// shader can use it; alpha is the first byte in native ABGR textures.
 	if(C3D_TexInit(&ps2FogTexture, 128, 8, GPU_RGBA8)){
-		uint8 *pixels = (uint8*)ps2FogTexture.data;
-		for(unsigned y = 0; y < 8; ++y) for(unsigned x = 0; x < 128; ++x){
-			unsigned morton = 0;
-			for(unsigned bit = 0; bit < 3; ++bit){
-				morton |= ((x >> bit) & 1) << (2 * bit);
-				morton |= ((y >> bit) & 1) << (2 * bit + 1);
-			}
-			const unsigned offset = ((x >> 3) * 64 + morton) * 4;
-			// Clamp the haze itself, not just its distance coordinate. Skyline
-			// LODs beyond the ordinary budget must retain outline contrast.
-			pixels[offset] = (x * 217 + 63) / 127;
-			pixels[offset+1] = pixels[offset+2] = pixels[offset+3] = 255;
-		}
+		fillPS2FogTexture(ps2FogMaximum);
 		C3D_TexSetFilter(&ps2FogTexture, GPU_LINEAR, GPU_LINEAR);
 		C3D_TexSetWrap(&ps2FogTexture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-		C3D_TexFlush(&ps2FogTexture);
 		ps2FogTextureReady = true;
 	}
 	Shader::loadDVLB(default_shbin, default_shbin_size);
 	defaultShader = Shader::create(VSH_PRG_DEFAULT, combiner_simple, true);
 	assert(defaultShader);
+	uploadedPrelitScaleValid = false;
+	resetPrelitScale();
 
 	openIm2D();
 	openIm3D();
