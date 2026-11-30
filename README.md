@@ -338,11 +338,27 @@ sudo apt-get install build-essential git curl ca-certificates autoconf automake 
 
 Other Linux distributions need the equivalent development packages.
 
-**macOS:** install Xcode Command Line Tools and Homebrew first. The pinned
-r55 scripts use Intel-era `/usr/local` include/library paths. The commands
-below therefore target an Intel Mac, or an x86-64 shell under Rosetta with a
-separate Intel Homebrew on Apple Silicon. Native arm64 SDK bootstrapping is
-not covered; do not mix `/opt/homebrew` arm64 libraries into this build.
+**Apple Silicon Mac (native arm64): one script.**
+`scripts/tools/build-r55-macos-arm64.sh [WORKDIR]` does steps 1 to 4 below
+natively, with no Rosetta or Homebrew. It needs Xcode Command Line Tools and
+an installed devkitPro for its host tools (`3dsxtool`, `smdhtool`,
+`picasso`, `bin2s`, from `/opt/devkitpro/tools` or `DKP_TOOLS`); those do not
+depend on the compiler version. It downloads and checksum-verifies GCC
+10.2.0, binutils 2.34 and newlib 3.3.0, then applies the r55 buildscripts'
+own patches and options. GMP, MPFR and MPC are built in-tree. Host-only fixes
+for modern Apple clang let the 2020 sources build there; none of them change
+the ARM code the compiler generates. The build takes about 30 minutes and
+5 GB (default `~/devkitpro-r55`), and a rerun resumes after a failure. It
+was checked on macOS 27 with Apple clang 21. A reVCS build from it matched
+the CI build of the same commit: `.text` differed by 12 bytes, and
+`.rodata` only by the longer embedded source paths. When it finishes, it
+prints the `DEVKITPRO`/`DEVKITARM` exports for step 5.
+
+**Intel Mac (or Rosetta):** install Xcode Command Line Tools and Homebrew
+first. The pinned r55 scripts use Intel-era `/usr/local` include/library
+paths. The commands below therefore target an Intel Mac, or an x86-64 shell
+under Rosetta with a separate Intel Homebrew. Do not mix `/opt/homebrew`
+arm64 libraries into this build.
 
 ```sh
 xcode-select --install
