@@ -208,8 +208,16 @@ bool C3D_FrameSplitAndWait(s64 timeout)
 	extern u32 __ctru_linear_heap;
 	extern u32 __ctru_linear_heap_size;
 	GSPGPU_FlushDataCache((void*)__ctru_linear_heap, __ctru_linear_heap_size);
+	gxCmdQueue_s* queue = &C3Di_GetContext()->gxQueue;
+	// every split takes a queue entry (32 per frame); keep room for the frame end
+	if (queue->numEntries + 4 >= queue->maxEntries)
+		return true;
 	C3D_FrameSplit(GX_CMDLIST_FLUSH);
-	return gxCmdQueueWait(&C3Di_GetContext()->gxQueue, timeout);
+	if (!gxCmdQueueWait(queue, timeout))
+		return false;
+	// all done: reuse the entries, so checks never fill the queue
+	gxCmdQueueClear(queue);
+	return true;
 }
 
 void C3D_FrameEnd(u8 flags)
