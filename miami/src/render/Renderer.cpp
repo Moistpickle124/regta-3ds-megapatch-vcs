@@ -87,6 +87,7 @@ BlockedRange* CRenderer::pEmptyBlockedRanges;
 
 #ifdef _3DS
 #include "../../../../common/3ds/WorldDrawDistance.h"
+#include "../../../../common/3ds/LodHandoff.h"
 static float gWorldLodScales[MODELINFOSIZE];
 
 float
@@ -116,19 +117,15 @@ CRenderer::GetNew3DSWorldLodScale(CSimpleModelInfo *mi, int16 modelId, CEntity *
 		else
 			profileScale = Min(profileScale, 0.55f);
 	}
-	if(!rw::c3d::performanceModeActive() || WorldDrawDistance3DS::IsIsland(mi->GetModelName()))
-		;
-	else
-		profileScale *= rw::c3d::stereoControlsActive() ? 1.0f : 0.65f;
 	if(ent && !WorldDrawDistance3DS::IsIsland(mi->GetModelName())){
 		const CVector offset = ent->GetBoundCentre() - ms_vecCameraPosition;
 		const float distance = offset.Magnitude();
 		const bool small = ent->GetBoundRadius() < 12.0f;
 		const bool stereo = rw::c3d::stereoControlsActive();
-		const float frontScale = stereo ? (small ? (rw::c3d::performanceModeActive() ? 0.70f : 0.85f) : 0.55f) : scale;
+		const float frontScale = stereo ? (small ? 0.85f : 0.55f) : scale;
 		profileScale = WorldDrawDistance3DS::WorldFrontScale(profileScale, Min(scale, frontScale),
 			distance, DotProduct(offset, TheCamera.GetForward()), ent->GetBoundRadius(),
-			stereo || rw::c3d::performanceModeActive());
+			stereo);
 	}
 	if(!WorldDrawDistance3DS::IsIsland(mi->GetModelName()))
 		profileScale *= CrowdDrawBudget3DS::DetailFactor(ent, mi->m_noFade);
@@ -1004,6 +1001,12 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 		if(RpAtomicGetGeometry(a) != RpAtomicGetGeometry(rwobj))
 			RpAtomicSetGeometry(rwobj, RpAtomicGetGeometry(a), rpATOMICSAMEBOUNDINGSPHERE); // originally 5 (mistake?)
 		mi->IncreaseAlpha();
+#ifdef _3DS
+		// Fully faded-in HD in its own scaled range: it may replace its LOD.
+		const bool hdAccepted3DS = mi->m_alpha == 255;
+		if(hdAccepted3DS)
+			LodHandoff3DS::NoteHdAccepted(ent);
+#endif
 		if(ent->m_rwObject == nil || (!ent->bIsVisible
 #ifdef _3DS
 			   && !CameraOcclusion3DS::PresetVisible(ent)
@@ -1013,6 +1016,10 @@ CRenderer::SetupEntityVisibility(CEntity *ent)
 
 		if(!ent->GetIsOnScreen() || ent->IsEntityOccluded()){
 			mi->m_alpha = 255;
+#ifdef _3DS
+			if(!hdAccepted3DS)
+				LodHandoff3DS::NoteHdAccepted(ent);
+#endif
 			return VIS_OFFSCREEN;
 		}
 
@@ -1118,7 +1125,18 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 	// Find out whether to draw below near distance.
 	// This is only the case if there is a non-LOD which is either not
 	// loaded or not completely faded in yet.
+#ifdef _3DS
+	/* Hide the LOD only when its own HD instance was accepted this scan.
+	 * The two sides use different 3DS distance scales, so "HD model loaded"
+	 * no longer implies "HD instance drawn" (see LodHandoff.h). */
+	const LodHandoff3DS::Result hdState3DS = LodHandoff3DS::HdStateForLod(ent);
+	if(hdState3DS == LodHandoff3DS::HD_DRAWN)
+		return VIS_INVISIBLE;
+	if(hdState3DS == LodHandoff3DS::NO_PARTNER &&
+	   lodDist < mi->GetNearDistance() && lodDist < LOD_DISTANCE){
+#else
 	if(lodDist < mi->GetNearDistance() && lodDist < LOD_DISTANCE){
+#endif
 		// No non-LOD or non-LOD is completely visible.
 		if(nonLOD == nil ||
 		   nonLOD->GetRwObject() && nonLOD->m_alpha == 255)
@@ -1283,6 +1301,9 @@ CRenderer::ScanWorld(void)
 	m_pFirstPersonVehicle = nil;
 	CVisibilityPlugins::InitAlphaEntityList();
 	CWorld::AdvanceCurrentScanCode();
+#ifdef _3DS
+	LodHandoff3DS::BeginScan();
+#endif
 
 	// unused
 	static CVector prevPos;

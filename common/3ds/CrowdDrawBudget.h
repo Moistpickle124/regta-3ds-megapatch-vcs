@@ -172,18 +172,18 @@ inline void
 BeginFrame()
 {
 	const bool stereo = rw::c3d::stereoControlsActive();
-	mode = (stereo ? 2 : 0) + (rw::c3d::performanceModeActive() ? 1 : 0);
+	mode = stereo ? 1 : 0;
 	// During missions/races/cutscenes prefer false negatives over hiding actors.
 	enabled = !CTheScripts::IsPlayerOnAMission() && !CCutsceneMgr::IsRunning();
-	const int cars[4] = {10, 7, 6, 4};
-	const int peds[4] = {16, 12, 10, 8};
-	const float vehicleDetail[4] = {1.f, 0.80f, 0.90f, 0.75f};
+	const int cars[2] = {10, 6};
+	const int peds[2] = {16, 10};
+	const float vehicleDetail[2] = {1.f, 0.90f};
 	const float high = 70.f * TheCamera.GenerationDistMultiplier * 0.60f * vehicleDetail[mode];
 	const float lowEnd = 90.f * TheCamera.GenerationDistMultiplier;
 	// Keep most of the low-detail band before crowd pressure may hide a car.
 	protectedRange[0] = high + Max(20.f, (lowEnd - high) * 0.60f);
 	outerRange[0] = Max(lowEnd, protectedRange[0] + 10.f);
-	const float pedRange[4] = {55.f, 45.f, 42.f, 35.f};
+	const float pedRange[2] = {55.f, 42.f};
 	protectedRange[1] = Max(30.f, pedRange[mode] * TheCamera.LODDistMultiplier);
 	outerRange[1] = protectedRange[1] + 15.f;
 	for(int k = 0; k < 2; ++k) {
@@ -279,7 +279,7 @@ BeginFrame()
 		rw::c3d::resetFrameSkipPressure();
 	}
 	const float pressure = returnedToFlat ? 0.f : Min(1.f, rw::c3d::frameSkipPressure() * 1.5f);
-	const float worldFloor[4] = {0.82f, 0.70f, 0.64f, 0.52f};
+	const float worldFloor[2] = {0.82f, 0.64f};
 	const float worldTarget = 1.f - (1.f - worldFloor[mode]) * pressure;
 	if(worldScale > worldTarget)
 		worldScale = Max(worldTarget, worldScale - dt * (0.22f + 0.50f * pressure));
@@ -289,7 +289,7 @@ BeginFrame()
 
 	float detailPressure = 0.f;
 	if(pressure > 0.65f && worldScale <= worldTarget + 0.02f) detailPressure = Min(1.f, (pressure - 0.65f) / 0.35f);
-	const float detailFloor[4] = {0.88f, 0.76f, 0.72f, 0.55f};
+	const float detailFloor[2] = {0.88f, 0.72f};
 	const float detailTarget = 1.f - (1.f - detailFloor[mode]) * detailPressure;
 	if(detailScale > detailTarget)
 		detailScale = Max(detailTarget, detailScale - dt * (0.12f + 0.35f * detailPressure));

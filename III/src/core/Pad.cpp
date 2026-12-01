@@ -1280,26 +1280,21 @@ void CPad::AffectFrom3DS()
 	static bool profileWasAvailable = false;
 	static bool previousStereo = false;
 	if(profileControls){
-		const bool old2D = rw::c3d::performanceMode2DEnabled();
-		const bool old3D = rw::c3d::performanceMode3DEnabled();
 		const bool oldDepth = rw::c3d::stereoExtendedDepthEnabled();
-		rw::c3d::handle3DSPerformanceDPad(down);
+		rw::c3d::handle3DSStereoDepthDPad(down);
 		const bool switchedDisplay = profileWasAvailable && previousStereo != stereoControls;
-		if(switchedDisplay || (down & (KEY_DLEFT | KEY_DRIGHT)) ||
+		if(switchedDisplay ||
 		   (stereoControls && (down & (KEY_DUP | KEY_DDOWN)))) {
 			char setting[80];
-			snprintf(setting, sizeof(setting), "%s %s%s%s",
+			snprintf(setting, sizeof(setting), "%s%s%s",
 				stereoControls ? "Stereo" : "Flat",
-				rw::c3d::performanceModeActive() ? "Performance" : "Quality",
 				stereoControls ? "~n~" : "",
 				stereoControls ? (rw::c3d::stereoExtendedDepthEnabled() ? "Extended Depth" : "Normal View") : "");
 			ShowStereoSetting(setting);
 		}
 #ifdef LOAD_INI_SETTINGS
 		// Repeating the selected preset only refreshes its hint, without SD I/O.
-		if(old2D != bool(rw::c3d::performanceMode2DEnabled()) ||
-		   old3D != bool(rw::c3d::performanceMode3DEnabled()) ||
-		   oldDepth != bool(rw::c3d::stereoExtendedDepthEnabled()))
+		if(oldDepth != bool(rw::c3d::stereoExtendedDepthEnabled()))
 			SaveINISettings();
 #endif
 		previousStereo = stereoControls;

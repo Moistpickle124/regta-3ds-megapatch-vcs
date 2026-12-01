@@ -340,8 +340,6 @@ static bool32 stereoActive;
 static Rect stereoViewport[2];
 static C3D_FrameBuf *stereoFrameBuffer[2];
 static bool32 stereoExtendedDepth = true;
-static bool32 performanceMode2D;
-static bool32 performanceMode3D;
 static uint64 stereoNextFrameDeadline;
 static bool32 stereoSkippedLastFrame;
 static bool32 stereoRenderRetryPending;
@@ -1608,33 +1606,9 @@ setPS2Graphics(bool32 enabled)
 	ps2HistoryTick = 0;
 }
 
-bool32
-performanceModeActive(void)
-{
-	return stereoControlsActive() ? performanceMode3D : performanceMode2D;
-}
-
-bool32 performanceMode2DEnabled(void) { return performanceMode2D; }
-bool32 performanceMode3DEnabled(void) { return performanceMode3D; }
-
 void
-set3DSPerformanceModes(bool32 mode2D, bool32 mode3D)
+handle3DSStereoDepthDPad(uint32 buttonsDown)
 {
-	performanceMode2D = mode2D;
-	performanceMode3D = mode3D;
-}
-
-void
-handle3DSPerformanceDPad(uint32 buttonsDown)
-{
-	if(buttonsDown & KEY_DLEFT){
-		if(stereoControlsActive()) performanceMode3D = false;
-		else                       performanceMode2D = false;
-	}
-	if(buttonsDown & KEY_DRIGHT){
-		if(stereoControlsActive()) performanceMode3D = true;
-		else                       performanceMode2D = true;
-	}
 	if(stereoControlsActive()){
 		if(buttonsDown & KEY_DUP)   stereoExtendedDepth = false;
 		if(buttonsDown & KEY_DDOWN) stereoExtendedDepth = true;

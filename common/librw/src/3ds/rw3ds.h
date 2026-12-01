@@ -128,11 +128,8 @@ void setPS2SilhouetteWeight(float32 weight);
 float32 ps2SilhouetteWeight(Atomic *atomic);
 // Current-frame softness, applied to each eye before HUD drawing.
 void renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 alpha = 30.0f);
-bool32 performanceModeActive(void);
-bool32 performanceMode2DEnabled(void);
-bool32 performanceMode3DEnabled(void);
-void set3DSPerformanceModes(bool32 mode2D, bool32 mode3D);
-void handle3DSPerformanceDPad(uint32 buttonsDown);
+// Stereo only: D-pad Up = Normal View, Down = Extended Depth.
+void handle3DSStereoDepthDPad(uint32 buttonsDown);
 bool32 shouldSkipStereoFrame(void);
 bool32 consumeStereoRenderRetry(float elapsedLogicMs);
 // Normalised recent missed-frame frequency for both Flat and Stereo. Flat

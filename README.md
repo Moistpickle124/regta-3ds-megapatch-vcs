@@ -633,8 +633,9 @@ All three games use Nintendo button labels and the same basic controls:
 - C-stick controls the camera.
 - ABXY, L/R and ZL/ZR are mapped to the games' native actions.
 - START pauses and SELECT cycles the gameplay camera.
-- Menus accept both the D-pad and Circle Pad. During gameplay, the D-pad
-  controls graphics settings; script selections use the Circle Pad.
+- Menus accept both the D-pad and Circle Pad. During gameplay in Stereo,
+  D-pad Up/Down picks Normal View or Extended Depth; script selections use
+  the Circle Pad.
 - The lower screen presents loading progress, radar/status information and
   contextual touch controls.
 - Touch the lower screen once to reveal the overlay. The first touch only
@@ -649,7 +650,7 @@ prompts for those.
 ### PS2 Graphics
 
 **PS2 Graphics** is a separate switch in Options → Display settings,
-**on by default**, and works with Flat/Stereo and Quality/Performance. Existing saved
+**on by default**, and works with both Flat and Stereo. Existing saved
 choices are respected; restoring display defaults enables it. The same
 setting is stored as `PS2Graphics=0` or `PS2Graphics=1` under `[Graphics]` in the
 corresponding game's INI file.

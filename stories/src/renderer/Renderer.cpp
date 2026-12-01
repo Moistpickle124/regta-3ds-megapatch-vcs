@@ -301,7 +301,6 @@ GetLCSWorldLodScale(CSimpleModelInfo *mi, int16 modelId, CEntity *ent, const LCS
 	 * registers the point light that produces the vehicle's lamp shadow; using
 	 * the shorter Stereo LOD here removes that light while headlights survive. */
 	const bool adaptiveStereo = stereo && !HasLCSShadowCastingLight(mi);
-	const bool performance = rw::c3d::performanceModeActive();
 	const bool vegetation = IsNew3DSVegetationModel(mi, modelId);
 	const bool streetProp = IsNew3DSSmallStreetProp(modelId);
 	if(IsLCSIslandLodModel(modelId))
@@ -314,12 +313,9 @@ GetLCSWorldLodScale(CSimpleModelInfo *mi, int16 modelId, CEntity *ent, const LCS
 		return 1.0f;
 	float scale;
 	if(vegetation)
-		scale = performance ? (adaptiveStereo ? 0.55f : 0.75f) : (adaptiveStereo ? 0.80f : 1.2f);
+		scale = adaptiveStereo ? 0.80f : 1.2f;
 	else
-		// Undo the recent performance-profile HD range increase, without
-		// shortening the coarse skyline used beyond the detailed buildings.
-		scale = adaptiveStereo ? (performance && (!ent || !ent->bIsBIGBuilding) ? 0.40f : 0.57f) :
-			(performance ? 0.45f : 0.65f);
+		scale = adaptiveStereo ? 0.57f : 0.65f;
 	if(ent){
 		const CVector &offset = bounds.offset;
 		const float distance = bounds.distance;
@@ -327,10 +323,10 @@ GetLCSWorldLodScale(CSimpleModelInfo *mi, int16 modelId, CEntity *ent, const LCS
 		const bool detailedBuilding = ent->IsBuilding() && !vegetation &&
 			!streetProp;
 		const float frontScale = detailedBuilding ? scale :
-			(adaptiveStereo ? (bounds.radius < 12.0f ? (performance ? 0.70f : 0.85f) : 0.55f) : baseScale);
+			(adaptiveStereo ? (bounds.radius < 12.0f ? 0.85f : 0.55f) : baseScale);
 		scale = WorldDrawDistance3DS::WorldFrontScale(scale, Min(baseScale, frontScale),
 			distance, DotProduct(offset, TheCamera.GetForward()), bounds.radius,
-			adaptiveStereo || performance);
+			adaptiveStereo);
 	}
 	scale *= CrowdDrawBudget3DS::DetailFactor(ent, mi->m_noFade);
 	// Only paired HD buildings change range. Single-model props keep their
@@ -1525,9 +1521,7 @@ CRenderer::SetupBigBuildingVisibility(CEntity *ent)
 		// for the coarse model's near handoff. Otherwise the HD model can end
 		// before its LOD is allowed to begin, leaving a completely empty block.
 		const bool stereo = rw::c3d::stereoControlsActive();
-		const bool performance = rw::c3d::performanceModeActive();
-		const float hdScale = stereo ? (performance ? 0.40f : 0.57f) :
-			(performance ? 0.45f : 0.65f);
+		const float hdScale = stereo ? 0.57f : 0.65f;
 		const float surfaceDistance = Max(0.f, bounds.distance-bounds.radius);
 		nearLodDist = GetLCSWorldDistance(ent,dist,bounds) /
 			(hdScale * CrowdDrawBudget3DS::DetailDistanceFactor(surfaceDistance));
