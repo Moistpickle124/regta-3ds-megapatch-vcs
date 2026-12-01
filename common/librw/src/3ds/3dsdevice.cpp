@@ -2038,11 +2038,17 @@ renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 
 	C3D_TexBind(0, oldTexture && NATRAS(oldTexture)->tex ? NATRAS(oldTexture)->tex : &whitetex);
 }
 
+// reVCS bring-up watchdog (vcs/src/core/BootLog3DS.cpp); absent in the
+// other games, hence weak.
+extern "C" void BootSetPhase(const char *phase) __attribute__((weak));
+#define C3D_PHASE(p) do { if(BootSetPhase) BootSetPhase(p); } while(0)
+
 static void
 beginUpdate(Camera *cam)
 {
 	C3D_Mtx view, proj[2];
 
+	C3D_PHASE("gpu: stereo buffers");
 	ensureStereoBuffers(cam);
 	loadVegetationCache();
 	// 3D: omit the fresh-VBlank wait before each camera submission.
@@ -2062,7 +2068,9 @@ beginUpdate(Camera *cam)
 		if(beginFlags && !useLegacyPacing() &&
 		   C3D_FrameCounter(0) != lastFrameBeginVBlank)
 			beginFlags = 0;
+		C3D_PHASE("gpu: waiting for the previous frame (C3D_FrameBegin)");
 		C3D_FrameBegin(beginFlags);
+		C3D_PHASE("gpu: frame begun");
 		lastFrameBeginVBlank = C3D_FrameCounter(0);
 		profileRecordZone(PROFILE_ZONE_BEGIN_WAIT, profileBegin);
 		c3dFrameOpen = true;
