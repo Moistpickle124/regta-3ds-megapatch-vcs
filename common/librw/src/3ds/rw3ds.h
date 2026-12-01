@@ -138,6 +138,8 @@ float32 frameSkipPressure(void);
 void resetFrameSkipPressure(void);
 void setAdaptiveWorldRangeScale(float32 scale);
 float32 adaptiveWorldRangeScale(void);
+// bring-up: submit and wait for the GPU, false if it does not finish in time
+bool debugGpuFinish(int64 timeoutNs);
 
 enum ProfileDrawClass
 {

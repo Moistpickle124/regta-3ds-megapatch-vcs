@@ -202,6 +202,16 @@ void C3D_FrameSplit(u8 flags)
 		GX_ProcessCommandList(cmdBuf, cmdBufSize*4, flags);
 }
 
+bool C3D_FrameSplitAndWait(s64 timeout)
+{
+	if (!inFrame) return true;
+	extern u32 __ctru_linear_heap;
+	extern u32 __ctru_linear_heap_size;
+	GSPGPU_FlushDataCache((void*)__ctru_linear_heap, __ctru_linear_heap_size);
+	C3D_FrameSplit(GX_CMDLIST_FLUSH);
+	return gxCmdQueueWait(&C3Di_GetContext()->gxQueue, timeout);
+}
+
 void C3D_FrameEnd(u8 flags)
 {
 	C3D_Context* ctx = C3Di_GetContext();

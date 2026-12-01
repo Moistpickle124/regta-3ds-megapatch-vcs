@@ -2043,6 +2043,12 @@ renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 
 extern "C" void BootSetPhase(const char *phase) __attribute__((weak));
 #define C3D_PHASE(p) do { if(BootSetPhase) BootSetPhase(p); } while(0)
 
+bool
+debugGpuFinish(int64 timeoutNs)
+{
+	return C3D_FrameSplitAndWait(timeoutNs);
+}
+
 static void
 beginUpdate(Camera *cam)
 {

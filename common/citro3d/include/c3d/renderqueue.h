@@ -34,6 +34,10 @@ u32 C3D_FrameCounter(int id);
 bool C3D_FrameBegin(u8 flags);
 bool C3D_FrameDrawOn(C3D_RenderTarget* target);
 void C3D_FrameSplit(u8 flags);
+// Bring-up diagnostics: submit the commands recorded so far (after flushing
+// the CPU data cache over linear memory) and wait up to timeout ns for the
+// GPU to finish them. False if it did not (a hung GPU). True outside a frame.
+bool C3D_FrameSplitAndWait(s64 timeout);
 void C3D_FrameEnd(u8 flags);
 
 void C3D_FrameEndHook(void (* hook)(void*), void* param);
