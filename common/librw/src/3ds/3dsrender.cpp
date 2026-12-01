@@ -276,6 +276,10 @@ setWorldLightClusterMask(uint32 mask)
 static void
 drawInstElements(InstanceDataHeader *header, InstanceData *inst, ProfileDrawClass drawClass)
 {
+	// an empty mesh (a material with no triangles): a draw of no vertices
+	// locks up the GPU
+	if(inst->numIndex == 0)
+		return;
 	// sublightsb contains one triangle-list mesh whose five building groups are
 	// contiguous: flat26/27/28/29 use 96 triangles each and towernew1 uses 120.
 	// The mask is set only while that atomic renders.  Fall back untouched for

@@ -105,9 +105,13 @@ instanceMesh(rw::ObjPipeline *rwpipe, Geometry *geo)
 				inst->decalTriangles = 1;
 			}
 		}
-		inst->indexBuffer = (uint16*)safeLinearAlloc(inst->numIndex * 2);
-		assert(inst->indexBuffer);
-		if(inst->decalTriangles)
+		// A material with no triangles leaves an empty mesh: keep it (the
+		// mesh list must match the geometry) but give it no buffer.
+		inst->indexBuffer = inst->numIndex ? (uint16*)safeLinearAlloc(inst->numIndex * 2) : nil;
+		assert(inst->indexBuffer || inst->numIndex == 0);
+		if(inst->numIndex == 0){
+			// nothing to copy
+		}else if(inst->decalTriangles)
 			copyDecalTriangles(geo, inst->material, inst->indexBuffer);
 		else
 			memcpy(inst->indexBuffer, mesh->indices, inst->numIndex*2);

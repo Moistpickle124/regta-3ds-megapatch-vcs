@@ -1,8 +1,15 @@
 #include "internal.h"
+#include <c3d/base.h>
 
 void C3D_DrawArrays(GPU_Primitive_t primitive, int first, int size)
 {
+	if (size <= 0)
+	{
+		if (C3D_EmptyDrawHook) C3D_EmptyDrawHook();
+		return;
+	}
 	C3Di_UpdateContext();
+	C3D_DrawCount++;
 
 	// Set primitive type
 	GPUCMD_AddMaskedWrite(GPUREG_PRIMITIVE_CONFIG, 2, primitive);

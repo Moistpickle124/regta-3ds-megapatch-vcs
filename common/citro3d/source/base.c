@@ -1,6 +1,9 @@
 #include "internal.h"
 #include <stdlib.h>
 #include <c3d/base.h>
+
+void (*C3D_EmptyDrawHook)(void);
+u32 C3D_DrawCount;
 #include <c3d/effect.h>
 #include <c3d/uniforms.h>
 

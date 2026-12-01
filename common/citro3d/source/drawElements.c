@@ -1,13 +1,20 @@
 #include "internal.h"
+#include <c3d/base.h>
 
 void C3D_DrawElements(GPU_Primitive_t primitive, int count, int type, const void* indices)
 {
+	if (count <= 0)
+	{
+		if (C3D_EmptyDrawHook) C3D_EmptyDrawHook();
+		return;
+	}
 	C3D_Context* ctx = C3Di_GetContext();
 	u32 pa = osConvertVirtToPhys(indices);
 	u32 base = ctx->bufInfo.base_paddr;
 	if (pa < base) return;
 
 	C3Di_UpdateContext();
+	C3D_DrawCount++;
 
 	// Set primitive type
 	GPUCMD_AddMaskedWrite(GPUREG_PRIMITIVE_CONFIG, 2, primitive != GPU_TRIANGLES ? primitive : GPU_GEOMETRY_PRIM);

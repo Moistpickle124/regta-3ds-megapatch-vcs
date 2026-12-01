@@ -22,6 +22,11 @@ void C3D_SetScissor(GPU_SCISSORMODE mode, u32 left, u32 top, u32 right, u32 bott
 
 void C3D_DrawArrays(GPU_Primitive_t primitive, int first, int size);
 void C3D_DrawElements(GPU_Primitive_t primitive, int count, int type, const void* indices);
+// REGTA: a draw of no vertices locks up the PICA200, so C3D_DrawArrays and
+// C3D_DrawElements drop it and call this hook (if set) instead.
+// C3D_DrawCount counts the draws actually submitted.
+extern void (*C3D_EmptyDrawHook)(void);
+extern u32 C3D_DrawCount;
 
 // Immediate-mode vertex submission
 void C3D_ImmDrawBegin(GPU_Primitive_t primitive);
