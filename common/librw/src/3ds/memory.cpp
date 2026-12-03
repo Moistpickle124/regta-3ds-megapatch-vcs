@@ -150,9 +150,37 @@ waitGpuAndReleaseFrees(void)
 		releaseDeferredGpuFrees();
 		return true;
 	}
-	C3D_FrameWaitDone();
+	if(!waitGpuBetweenFrames())
+		return false;
 	releaseDeferredGpuFrees();
 	return true;
+}
+
+/* Between frames, wait for the GPU and leave citro3d's GX queue running.
+ * These waits used C3D_FrameWaitDone, which also stops the queue. Each frame
+ * clears the top screen just before it begins (a GX memory fill), and in a
+ * stopped queue that fill only collected until C3D_FrameBegin emptied the
+ * queue: after a texture upload or a memory-pressure wait while new areas
+ * streamed in, the next frame drew over the previous frame's depth, and
+ * wherever the ground or the car sat slightly farther than the frame before,
+ * the gray horizon fill and the fog band showed through, in polygons. */
+static uint32 gpuWaitsBetweenFrames;
+
+bool
+waitGpuBetweenFrames(void)
+{
+	if(!C3D_FrameWaitIdle())
+		return false;
+	gpuWaitsBetweenFrames++;
+	return true;
+}
+
+uint32
+takeGpuWaitsBetweenFrames(void)
+{
+	const uint32 n = gpuWaitsBetweenFrames;
+	gpuWaitsBetweenFrames = 0;
+	return n;
 }
 
 void
@@ -178,7 +206,7 @@ void
 gpuSyncForCpuWrite(void)
 {
 	if(gpuWorkMayOutliveFrame() && !c3dFrameIsOpen())
-		C3D_FrameWaitDone();
+		waitGpuBetweenFrames();
 }
 
 /* linearSpaceFree() that first returns deferred frees to the heap, when the

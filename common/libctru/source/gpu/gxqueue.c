@@ -131,6 +131,17 @@ void gxCmdQueueStop(gxCmdQueue_s* queue)
 	LightLock_Unlock(&queueLock);
 }
 
+// REGTA: whether commands added to the queue will run (now, or after the ones
+// it is running). False from gxCmdQueueStop until the next gxCmdQueueRun:
+// commands added meanwhile only collect, and gxCmdQueueClear drops them.
+bool gxCmdQueueIsActive(gxCmdQueue_s* queue)
+{
+	LightLock_Lock(&queueLock);
+	bool active = queue == curQueue && isActive && !shouldStop;
+	LightLock_Unlock(&queueLock);
+	return active;
+}
+
 bool gxCmdQueueWait(gxCmdQueue_s* queue, s64 timeout)
 {
 	u64 deadline = U64_MAX;

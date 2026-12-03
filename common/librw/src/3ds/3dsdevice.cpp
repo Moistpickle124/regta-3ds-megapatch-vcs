@@ -2060,6 +2060,40 @@ renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 
 // other games, hence weak.
 extern "C" void BootSetPhase(const char *phase) __attribute__((weak));
 #define C3D_PHASE(p) do { if(BootSetPhase) BootSetPhase(p); } while(0)
+extern "C" void BootLogText(const char *line) __attribute__((weak));
+
+/* Clears that found citro3d's GX queue stopped and restarted it (each was a
+ * frame that drew over the previous frame's depth before). Reported to
+ * reVCS's boot.log every 10 s, with the between-frame GPU waits (texture
+ * uploads, memory pressure) that used to stop the queue. */
+static uint32 clearsThatRestartedQueue;
+
+static void
+logGxQueueStats(void)
+{
+	static u64 windowStart;
+	static uint32 frames, waits, restarts;
+	if(!BootLogText)
+		return;
+	const u64 now = osGetTime();
+	if(windowStart == 0)
+		windowStart = now;
+	frames++;
+	waits += takeGpuWaitsBetweenFrames();
+	restarts += clearsThatRestartedQueue;
+	clearsThatRestartedQueue = 0;
+	if(now - windowStart < 10000)
+		return;
+	if(waits || restarts){
+		char line[160];
+		snprintf(line, sizeof(line), "GPU queue: in %u frames, %u GPU waits between frames "
+			"(kept the queue running), %u frame clears found it stopped",
+			(unsigned)frames, (unsigned)waits, (unsigned)restarts);
+		BootLogText(line);
+	}
+	windowStart = now;
+	frames = waits = restarts = 0;
+}
 
 bool
 debugGpuFinish(int64 timeoutNs)
@@ -2098,6 +2132,7 @@ beginUpdate(Camera *cam)
 		lastFrameBeginVBlank = C3D_FrameCounter(0);
 		profileRecordZone(PROFILE_ZONE_BEGIN_WAIT, profileBegin);
 		c3dFrameOpen = true;
+		logGxQueueStats();
 		// FrameBegin waited for the GPU queue: nothing still reads freed memory.
 		releaseDeferredGpuFrees();
 		TexFrameBegin();
@@ -2222,6 +2257,14 @@ clearCamera(Camera *cam, RGBA *col, uint32 mode)
 	if(mode & Camera::CLEARIMAGE)  { mask |= C3D_CLEAR_COLOR; }
 	if(mode & Camera::CLEARZ)      { mask |= C3D_CLEAR_DEPTH; }
 	if(mode & Camera::CLEARSTENCIL){ mask |= C3D_CLEAR_DEPTH; }
+	/* The clear is a GX memory fill in citro3d's GX queue. The top screen is
+	 * cleared before its frame begins, and outside a frame a fill only runs
+	 * if the queue is active: one left in a stopped queue was dropped when
+	 * C3D_FrameBegin emptied it, and the frame drew over the previous one's
+	 * depth (gray polygons through the ground and the car while moving).
+	 * Inside a frame the queue holds everything until FrameEnd, as before. */
+	if(!c3dFrameOpen && C3D_FrameQueueResume())
+		clearsThatRestartedQueue++;
 	if(isTopCamera(cam) && natfb->stereoFbo &&
 	         osGet3DSliderState() > 0.001f){
 		C3D_FrameBufClear(fbo, mask, coli, 0);
@@ -2311,8 +2354,10 @@ showRaster(Raster *raster, uint32 flags)
 		profileFramePresented();
 		return;
 	}
-	// The synchronous transfer below runs outside a frame.
+	// The synchronous transfer below runs outside a frame, so only if the GX
+	// queue is running (see clearCamera).
 	closeIdleFrame();
+	C3D_FrameQueueResume();
 
 	GX_DisplayTransfer(fbo_ptr, fbo_dim,
 			   scr_ptr, scr_dim,

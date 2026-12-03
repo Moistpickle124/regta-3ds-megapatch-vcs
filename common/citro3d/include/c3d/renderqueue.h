@@ -27,8 +27,17 @@ enum
 float C3D_FrameRate(float fps);
 void C3D_FrameSync(void);
 // Between frames, drain submitted GPU work without waiting for a new VBlank.
-// Safe after APT suspension (which disables the VBlank callbacks).
+// Safe after APT suspension (which disables the VBlank callbacks). Leaves the
+// GX queue stopped: GX commands issued after it and before the next
+// C3D_FrameBegin never run. For shutdown and suspension only.
 void C3D_FrameWaitDone(void);
+// REGTA: between frames, wait for the GPU to finish everything queued and
+// leave the queue running, so later GX commands (the next frame's clear) run.
+// False inside a frame.
+bool C3D_FrameWaitIdle(void);
+// REGTA: between frames, restart a stopped GX queue so the commands it holds
+// and the ones queued next run. True if it was stopped. No-op in a frame.
+bool C3D_FrameQueueResume(void);
 u32 C3D_FrameCounter(int id);
 
 bool C3D_FrameBegin(u8 flags);

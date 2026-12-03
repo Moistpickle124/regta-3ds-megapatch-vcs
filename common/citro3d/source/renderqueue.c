@@ -295,6 +295,42 @@ u32 C3D_LastSwapFrameCounter(void)
 	return lastSwapFrameCounter;
 }
 
+// REGTA: outside a frame a GX command (a render target clear's memory fill, a
+// display transfer) only runs while the GX queue is active, and C3D_FrameBegin
+// empties the queue before the frame begins. C3D_FrameWaitDone leaves the
+// queue stopped, so a clear issued after it, just before the next frame,
+// never ran. Restart a stopped queue, running anything it holds. True if it
+// was stopped. Does nothing inside a frame, where the queue is held until
+// C3D_FrameEnd on purpose.
+bool C3D_FrameQueueResume(void)
+{
+	C3D_Context* ctx = C3Di_GetContext();
+	if (inFrame || !(ctx->flags & C3DiF_Active))
+		return false;
+	gxCmdQueue_s* queue = &ctx->gxQueue;
+	if (gxCmdQueueIsActive(queue))
+		return false;
+	gxCmdQueueWait(queue, -1); // a stop or a completion callback still finishing
+	gxCmdQueueRun(queue);
+	return true;
+}
+
+// REGTA: outside a frame, wait until the GPU has run everything queued, and
+// leave the queue running (and empty) so GX commands issued afterwards still
+// run. C3D_FrameWaitDone, meant for shutdown, also stops the queue. False
+// inside a frame, where this cannot wait.
+bool C3D_FrameWaitIdle(void)
+{
+	C3D_Context* ctx = C3Di_GetContext();
+	if (inFrame || !(ctx->flags & C3DiF_Active))
+		return false;
+	gxCmdQueue_s* queue = &ctx->gxQueue;
+	C3D_FrameQueueResume();
+	gxCmdQueueWait(queue, -1);
+	gxCmdQueueClear(queue);
+	return true;
+}
+
 void C3D_FrameEndHook(void (* hook)(void*), void* param)
 {
 	frameEndCb = hook;

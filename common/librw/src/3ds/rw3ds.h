@@ -203,6 +203,11 @@ void gpuFree(void *ptr, bool vram);
 void releaseDeferredGpuFrees(void);
 bool waitGpuAndReleaseFrees(void);  // false if a frame is open (cannot wait)
 void gpuSyncForCpuWrite(void);
+/* Between frames: wait for the GPU, leaving the GX queue running (never
+ * C3D_FrameWaitDone, which stops it and so loses the next frame's clear).
+ * False inside a frame. The count since the last take is for boot.log. */
+bool waitGpuBetweenFrames(void);
+uint32 takeGpuWaitsBetweenFrames(void);
 struct ProfileLogicFrameScope
 {
 	uint64 startTick;

@@ -117,6 +117,13 @@ void gxCmdQueueRun(gxCmdQueue_s* queue);
 void gxCmdQueueStop(gxCmdQueue_s* queue);
 
 /**
+ * @brief REGTA: checks whether commands added to a GX command queue will run.
+ * @param queue The GX command queue.
+ * @return false while the queue is stopped (from gxCmdQueueStop until gxCmdQueueRun).
+ */
+bool gxCmdQueueIsActive(gxCmdQueue_s* queue);
+
+/**
  * @brief Waits for a GX command queue to finish executing pending commands.
  * @param queue The GX command queue.
  * @param timeout Optional timeout (in nanoseconds) to wait (specify -1 for no timeout).
