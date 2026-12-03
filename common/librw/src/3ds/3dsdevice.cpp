@@ -765,6 +765,16 @@ forgetRasterState(Raster *raster)
 	}
 }
 
+void
+forgetNativeRasterState(C3DRaster *natras)
+{
+	for(int stage = 0; stage < MAXNUMSTAGES; stage++){
+		Raster *raster = rwStateCache.texstage[stage];
+		if(raster && GETC3DRASTEREXT(raster) == natras)
+			forgetRasterState(raster);
+	}
+}
+
 static void
 setRasterParams(int stage, int32 filter, int32 wrapS, int32 wrapT)
 {
@@ -1950,10 +1960,18 @@ setPS2SilhouetteWeight(float32 weight)
 	c3dUniform4fv(U(u_ps2FogParams), 1, ps2FogParams);
 }
 
+static bool ps2SilhouettesEnabled = true;
+
+void
+setPS2SilhouettesEnabled(bool enabled)
+{
+	ps2SilhouettesEnabled = enabled;
+}
+
 float32
 ps2SilhouetteWeight(Atomic *atomic)
 {
-	if(!ps2Graphics || !ps2FogCamera || !ps2FogTextureReady ||
+	if(!ps2SilhouettesEnabled || !ps2Graphics || !ps2FogCamera || !ps2FogTextureReady ||
 	   !rwStateCache.fogEnable || !entityRenderStyle.worldBuilding ||
 	   entityRenderStyle.opacity < 1.0f) return 0.0f;
 	Camera *cam = (Camera*)engine->currentCamera;
@@ -2082,6 +2100,7 @@ beginUpdate(Camera *cam)
 		c3dFrameOpen = true;
 		// FrameBegin waited for the GPU queue: nothing still reads freed memory.
 		releaseDeferredGpuFrees();
+		TexFrameBegin();
 		/* The previous frame is now finished, so CPU-skinned instance buffers
 		 * can safely be reused without one ped overwriting another ped's
 		 * queued draw.  A grouped camera continues the same C3D frame, whose

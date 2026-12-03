@@ -202,6 +202,14 @@ void C3D_FrameSplit(u8 flags)
 		GX_ProcessCommandList(cmdBuf, cmdBufSize*4, flags);
 }
 
+bool C3D_FrameFinishQueued(s64 timeout)
+{
+	if (!inFrame) return false;
+	// with a swap already queued the work cannot run early
+	if (needSwapTop || needSwapBot) return false;
+	return C3D_FrameSplitAndWait(timeout);
+}
+
 bool C3D_FrameSplitAndWait(s64 timeout)
 {
 	if (!inFrame) return true;

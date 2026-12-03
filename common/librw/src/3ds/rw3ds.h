@@ -126,6 +126,8 @@ void resetPrelitScale(void);
 float32 ps2WorldRange(void);
 void setPS2SilhouetteWeight(float32 weight);
 float32 ps2SilhouetteWeight(Atomic *atomic);
+// Flat "white model" silhouettes for buildings deep in the fog (on by default)
+void setPS2SilhouettesEnabled(bool enabled);
 // Current-frame softness, applied to each eye before HUD drawing.
 void renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 alpha = 30.0f);
 // Stereo only: D-pad Up = Normal View, Down = Extended Depth.
@@ -537,6 +539,10 @@ int TexAlloc(Raster *raster, int w, int h, GPU_TEXCOLOR fmt, int mipmap);
 size_t fmtSize(GPU_TEXCOLOR fmt);
 void texGenerateMipmap(C3D_Tex* tex);
 void forgetRasterState(Raster *raster);
+// forget a binding by native raster (its C3D_Tex changed in place)
+void forgetNativeRasterState(C3DRaster *natras);
+// textures used after this may not be shrunk until the frame ends
+void TexFrameBegin(void);
 
 }
 }

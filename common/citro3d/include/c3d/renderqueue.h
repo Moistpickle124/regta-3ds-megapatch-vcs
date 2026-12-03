@@ -38,6 +38,9 @@ void C3D_FrameSplit(u8 flags);
 // the CPU data cache over linear memory) and wait up to timeout ns for the
 // GPU to finish them. False if it did not (a hung GPU). True outside a frame.
 bool C3D_FrameSplitAndWait(s64 timeout);
+// Inside a frame: run the work queued so far and wait for it. True only when
+// it ran and finished, so memory it read may be reused.
+bool C3D_FrameFinishQueued(s64 timeout);
 void C3D_FrameEnd(u8 flags);
 
 void C3D_FrameEndHook(void (* hook)(void*), void* param);
