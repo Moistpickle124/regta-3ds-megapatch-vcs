@@ -484,6 +484,11 @@ im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndic
 		}
 		if(ind)
 			memcpy(ibuf, ind, ni * sizeof(u16));
+		// the GPU reads memory, not the CPU's cache: flush, or a batch can
+		// draw with an earlier one's vertices (placed for an older camera)
+		GSPGPU_FlushDataCache(vbuf, im3D_vtx_count * sizeof(BufferedIm3DVertex));
+		if(ind)
+			GSPGPU_FlushDataCache(ibuf, ni * sizeof(u16));
 
 		C3D_BufInfo vbo;
 		BufInfo_Init(&vbo);

@@ -115,6 +115,12 @@ instanceMesh(rw::ObjPipeline *rwpipe, Geometry *geo)
 			copyDecalTriangles(geo, inst->material, inst->indexBuffer);
 		else
 			memcpy(inst->indexBuffer, mesh->indices, inst->numIndex*2);
+		/* The GPU reads linear memory, not the CPU's data cache: indices
+		 * still in the cache on a model's first draws came out as garbage,
+		 * stray triangles that cut holes through the world and anything
+		 * else (the sky showing through the ground as areas stream in). */
+		if(inst->numIndex)
+			GSPGPU_FlushDataCache(inst->indexBuffer, inst->numIndex*2);
 		mesh++;
 		inst++;
 	}
@@ -317,6 +323,10 @@ defaultInstanceCB(Geometry *geo, InstanceDataHeader *header, bool32 reinstance)
 				      header->stride);
 		}
 	}
+
+	// written through the CPU's cache: make it visible to the GPU (see the
+	// index buffers in instanceMesh)
+	GSPGPU_FlushDataCache(header->vertexBuffer, header->totalNumVertex * header->stride);
 
 	genAttribPointers(header);
 }
