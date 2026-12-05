@@ -1,3 +1,15 @@
+---
+
+### ☕ Support My Work
+
+If you enjoy my projects, find them useful, or simply want to support what I do, consider buying me a coffee!
+
+Every little bit helps me continue developing, improving, and sharing more projects with the community. It's greatly appreciated!
+
+<a href="https://ko-fi.com/braden3ds" target="_blank">
+  <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Buy Me a Coffee at Ko-fi" />
+</a>
+
 <p align="center">
   <img src="logo.png" alt="REGTA logo" width="280">
 </p>
