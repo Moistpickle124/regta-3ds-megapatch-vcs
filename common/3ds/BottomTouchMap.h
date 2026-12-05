@@ -29,6 +29,10 @@ static const Box kZoomOutButton = { 282.0f,  68.0f, 316.0f,  94.0f };
 static const Box kCentreButton  = { 282.0f, 100.0f, 316.0f, 126.0f };
 static const Box kClearButton   = { 282.0f, 132.0f, 316.0f, 158.0f };
 static const Box kStatusStrip   = {   0.0f, 218.0f, 320.0f, 240.0f };
+/* Icon key (games that set State::legendButton): the button under CLR and the
+ * panel it opens on the left; drags inside the panel scroll it. */
+static const Box kLegendButton  = { 282.0f, 164.0f, 316.0f, 190.0f };
+static const Box kLegendPanel   = {   0.0f,   0.0f, 150.0f, 218.0f };
 
 static const float kPixelsPerUnit = 120.0f;  // one radar unit, as on the radar
 static const float kCentreX = 160.0f, kCentreY = 120.0f;
@@ -38,7 +42,7 @@ static const int kTapSlop = 6;
 enum Button
 {
 	BUTTON_NONE, BUTTON_MAP, BUTTON_CLOSE, BUTTON_ZOOM_IN, BUTTON_ZOOM_OUT,
-	BUTTON_CENTRE, BUTTON_CLEAR
+	BUTTON_CENTRE, BUTTON_CLEAR, BUTTON_LEGEND
 };
 
 enum EventType { EVENT_NONE, EVENT_BUTTON, EVENT_TAP };
@@ -60,6 +64,10 @@ struct State
 	int startX, startY, lastX, lastY;
 	// pan limits (world)
 	float minX, maxX, minY, maxY;
+	// icon key: offered (set by the game after Init), open, scroll in pixels,
+	// and whether the current touch started inside the panel
+	bool legendButton, legendOpen, inLegend;
+	float legendScroll;
 };
 
 inline void
@@ -72,6 +80,8 @@ Init(State &s, float minX, float maxX, float minY, float maxY)
 	s.pressed = BUTTON_NONE;
 	s.startX = s.startY = s.lastX = s.lastY = 0;
 	s.minX = minX; s.maxX = maxX; s.minY = minY; s.maxY = maxY;
+	s.legendButton = s.legendOpen = s.inLegend = false;
+	s.legendScroll = 0.0f;
 }
 
 inline void
@@ -92,6 +102,7 @@ ButtonAt(const State &s, int x, int y, bool clearVisible)
 	if(kZoomOutButton.Contains(x, y)) return BUTTON_ZOOM_OUT;
 	if(kCentreButton.Contains(x, y)) return BUTTON_CENTRE;
 	if(clearVisible && kClearButton.Contains(x, y)) return BUTTON_CLEAR;
+	if(s.legendButton && kLegendButton.Contains(x, y)) return BUTTON_LEGEND;
 	return BUTTON_NONE;
 }
 
@@ -122,6 +133,8 @@ HandleTouch(State &s, u32 held, u32 down, u32 up, bool clearVisible, Event &ev)
 		s.consuming = s.touching = true;
 		s.dragging = false;
 		s.pressed = b;
+		s.inLegend = s.open && s.legendButton && s.legendOpen && b == BUTTON_NONE &&
+			kLegendPanel.Contains(t.px, t.py);
 		s.startX = s.lastX = t.px;
 		s.startY = s.lastY = t.py;
 		return true;
@@ -132,7 +145,10 @@ HandleTouch(State &s, u32 held, u32 down, u32 up, bool clearVisible, Event &ev)
 	if(held & KEY_TOUCH){
 		touchPosition t;
 		hidTouchRead(&t);
-		if(s.open && s.pressed == BUTTON_NONE){
+		if(s.inLegend){
+			s.legendScroll -= (float)(t.py - s.lastY);
+			if(s.legendScroll < 0.0f) s.legendScroll = 0.0f;	// the game clamps the top end
+		}else if(s.open && s.pressed == BUTTON_NONE){
 			const int dx = t.px - s.startX, dy = t.py - s.startY;
 			if(!s.dragging && dx * dx + dy * dy > kTapSlop * kTapSlop)
 				s.dragging = true;
@@ -155,12 +171,12 @@ HandleTouch(State &s, u32 held, u32 down, u32 up, bool clearVisible, Event &ev)
 				ev.type = EVENT_BUTTON;
 				ev.button = s.pressed;
 			}
-		}else if(s.open && !s.dragging){
+		}else if(s.open && !s.dragging && !s.inLegend){
 			ev.type = EVENT_TAP;
 			ev.x = s.startX;
 			ev.y = s.startY;
 		}
-		s.touching = s.dragging = s.consuming = false;
+		s.touching = s.dragging = s.consuming = s.inLegend = false;
 		s.pressed = BUTTON_NONE;
 		return true;
 	}
@@ -183,6 +199,10 @@ ApplyButton(State &s, Button b, float playerX, float playerY)
 	case BUTTON_CENTRE:
 		s.centreX = playerX;
 		s.centreY = playerY;
+		break;
+	case BUTTON_LEGEND:
+		s.legendOpen = !s.legendOpen;	// kept across Close for the session
+		s.legendScroll = 0.0f;
 		break;
 	default: break;
 	}
