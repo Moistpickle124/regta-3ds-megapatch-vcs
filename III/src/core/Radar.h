@@ -149,6 +149,11 @@ public:
 	// viewport centred at (160,120), north up, every blip unclamped.
 	static bool m_bBottomTouchMap;
 	static void DrawBottomTouchMapTiles();
+	// The touch map's icon key: each sprite the map drew this frame (III has
+	// no legend text of its own, so the names are the port's)
+	static int16 BottomMapLegend[RADAR_SPRITE_COUNT];
+	static int16 BottomMapLegendCount;
+	static const char *BottomMapLegendName(int32 sprite);
 #endif
 #if defined(MENU_MAP) || defined(ENABLE_3DS_BOTTOM_RADAR)
 	// Waypoint marker (also used by the 3DS touch map without MENU_MAP).

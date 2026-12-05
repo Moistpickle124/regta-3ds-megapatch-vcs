@@ -134,6 +134,82 @@ CStreamingInfo::RemoveFromList(void)
 	m_prev = nil;
 }
 
+#ifdef _3DS
+/* Application-heap guard (from reVCS). The streaming budget counts streamed
+ * files' disc sizes, not the heap: everything else comes on top, and when the
+ * heap fills a failed `new` aborts, which libctru turns into a plain exit to
+ * the HOME menu. Twice a second the real headroom is measured: below
+ * HEAP_LOW the budget shrinks and the least used models go, above HEAP_OK it
+ * grows back. A failed `new` frees models and retries before giving up. */
+#include <malloc.h>
+#include <new>
+extern char *fake_heap_start;
+extern char *fake_heap_end;
+
+static const size_t HEAP_LOW = 6 << 20, HEAP_OK = 10 << 20;
+static const size_t BUDGET_MIN = 24 << 20;
+static size_t gBudgetNormal;		// ms_memoryAvailable as Init2 set it
+
+static size_t
+HeapFreeBytes(void)
+{
+	const size_t total = fake_heap_end - fake_heap_start;
+	const size_t used = mallinfo().uordblks;
+	return used < total ? total - used : 0;
+}
+
+static void
+HeapOutOfMemory(void)
+{
+	static bool inside;
+	if(!inside){
+		inside = true;
+		int evicted = 0;
+		while(evicted < 8 && CStreaming::RemoveLeastUsedModel(STREAMFLAGS_20))
+			evicted++;
+		if(CStreaming::ms_memoryAvailable > BUDGET_MIN)
+			CStreaming::ms_memoryAvailable = CStreaming::ms_memoryUsed > (4 << 20) ?
+				CStreaming::ms_memoryUsed - (4 << 20) : BUDGET_MIN;
+		if(CStreaming::ms_memoryAvailable < BUDGET_MIN)
+			CStreaming::ms_memoryAvailable = BUDGET_MIN;
+		debug("Heap: an allocation failed; freed %d streamed models and retried\n", evicted);
+		inside = false;
+		if(evicted > 0)
+			return;		// operator new retries
+	}
+	std::set_new_handler(nil);	// operator new then fails as before (abort)
+}
+
+static void
+HeapGuard(void)
+{
+	static uint32 lastCheck;
+	const uint32 now = CTimer::GetTimeInMilliseconds();
+	if(lastCheck != 0 && now - lastCheck < 500)
+		return;
+	if(lastCheck == 0)
+		std::set_new_handler(HeapOutOfMemory);
+	lastCheck = now;
+	if(gBudgetNormal == 0)
+		gBudgetNormal = CStreaming::ms_memoryAvailable;
+	const size_t heapFree = HeapFreeBytes();
+	if(heapFree < HEAP_LOW){
+		const size_t want = HEAP_LOW - heapFree + (1 << 20);
+		size_t budget = CStreaming::ms_memoryUsed > want ? CStreaming::ms_memoryUsed - want : 0;
+		if(budget < BUDGET_MIN)
+			budget = BUDGET_MIN;
+		if(budget < CStreaming::ms_memoryAvailable)
+			CStreaming::ms_memoryAvailable = budget;
+		while(CStreaming::ms_memoryUsed > CStreaming::ms_memoryAvailable && CStreaming::RemoveLeastUsedModel(STREAMFLAGS_20))
+			;
+	}else if(heapFree > HEAP_OK && CStreaming::ms_memoryAvailable < gBudgetNormal){
+		CStreaming::ms_memoryAvailable += 1 << 20;
+		if(CStreaming::ms_memoryAvailable > gBudgetNormal)
+			CStreaming::ms_memoryAvailable = gBudgetNormal;
+	}
+}
+#endif
+
 void
 CStreaming::Init2(void)
 {
@@ -342,6 +418,9 @@ CStreaming::Update(void)
 #endif
 
 	UpdateMemoryUsed();
+#ifdef _3DS
+	HeapGuard();
+#endif
 
 	if(ms_channelError != -1){
 		RetryLoadFile(ms_channelError);

@@ -41,6 +41,15 @@ void __system_allocateHeaps(void) {
 
 	maxCommit = (124<<20);
 	currentCommit = (8<<20);
+	/* The 8 MiB above is the program image (code, data, bss from 0x100000).
+	 * An image past it makes the heap request a few pages too big and the
+	 * allocation below fails at boot (svcBreak): count the real image. */
+	{
+		extern char __end__[];
+		u32 image = ((u32)__end__ - 0x00100000 + 0xFFF) & ~0xFFF;	// the 3dsx loads at 0x100000
+		if (image > (u32)currentCommit)
+			currentCommit = image;
+	}
 	
 	// Calculate how much remaining free memory is available
 	u32 remaining = (u32)(maxCommit - currentCommit) &~ 0xFFF;

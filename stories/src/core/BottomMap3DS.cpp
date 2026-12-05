@@ -52,6 +52,7 @@ Map(void)
 {
 	if(!sMapInit){
 		Init(sMap, kWorldMinX, kWorldMaxX, kWorldMinY, kWorldMaxY);
+		sMap.legendButton = true;	// the KEY button: an icon legend
 		sMapInit = true;
 	}
 	return sMap;
@@ -424,6 +425,75 @@ DrawMapButton(void)
 	CFont::DrawFonts();
 }
 
+/* The icon key: one row per icon on the map now (sprite and the game's legend
+ * text), dark panel on the left, scrolled by dragging inside it. */
+static void
+DrawLegendPanel(void)
+{
+	State &m = Map();
+	const float rowH = 17.0f, top = kLegendPanel.top + 4.0f;
+	int rows[NUM_MAP_LEGENDS], n = 0;
+	for(int i = 0; i < CRadar::MapLegendCounter && i < NUM_MAP_LEGENDS; i++){
+		const int sprite = CRadar::MapLegendList[i];
+		if(sprite == RADAR_SPRITE_NONE || CRadar::GetLegendText(sprite) == nil)
+			continue;
+		rows[n++] = sprite;
+	}
+	const float content = n * rowH + 8.0f;
+	const float view = kLegendPanel.bottom - kLegendPanel.top;
+	const float maxScroll = content > view ? content - view : 0.0f;
+	if(m.legendScroll > maxScroll)
+		m.legendScroll = maxScroll;
+
+	CSprite2d::DrawRect(CRect(kLegendPanel.left, kLegendPanel.top, kLegendPanel.right, kLegendPanel.bottom),
+		CRGBA(8, 10, 16, 205));
+	CSprite2d::DrawRect(CRect(kLegendPanel.right - 2.0f, kLegendPanel.top, kLegendPanel.right,
+		kLegendPanel.bottom), CRGBA(255, 105, 190, 230));
+	if(maxScroll > 0.0f){
+		// scroll bar
+		const float barH = view * view / content;
+		const float barY = kLegendPanel.top + (view - barH) * (m.legendScroll / maxScroll);
+		CSprite2d::DrawRect(CRect(kLegendPanel.right - 6.0f, barY, kLegendPanel.right - 3.0f, barY + barH),
+			CRGBA(255, 255, 255, 120));
+	}
+
+	CFont::SetBackgroundOff();
+	CFont::SetCentreOff();
+	CFont::SetRightJustifyOff();
+	CFont::SetJustifyOff();
+	CFont::SetPropOn();
+	CFont::SetWrapx(kLegendPanel.right - 8.0f);
+	CFont::SetFontStyle(FONT_STANDARD);
+	CFont::SetScale(0.34f, 0.34f * 1.5f);
+	CFont::SetDropShadowPosition(1);
+	CFont::SetDropColor(CRGBA(0, 0, 0, 255));
+	CFont::SetColor(CRGBA(255, 255, 255, 255));
+	if(n == 0){
+		wchar w[32];
+		AsciiToUnicode("No icons on the map", w);
+		CFont::PrintString(kLegendPanel.left + 6.0f, top + 2.0f, w);
+	}
+	for(int i = 0; i < n; i++){
+		const float y = top + i * rowH - m.legendScroll;
+		if(y < kLegendPanel.top || y + rowH > kLegendPanel.bottom)
+			continue;	// rows are drawn whole or not at all
+		const int sprite = rows[i];
+		const float x = kLegendPanel.left + 5.0f, sz = 13.0f;
+		if(sprite > RADAR_SPRITE_NONE){
+			CRadar::RadarSprites[sprite]->Draw(CRect(x, y + 1.0f, x + sz, y + 1.0f + sz),
+				CRGBA(255, 255, 255, 255));
+		}else{
+			const CRGBA c = sprite == RADAR_SPRITE_COORD_BLIP ? CRadar::ArrowBlipColour1 :
+				CRadar::ArrowBlipColour2;
+			CSprite2d::DrawRect(CRect(x + 2.0f, y + 3.0f, x + sz - 2.0f, y + sz - 1.0f), CRGBA(0, 0, 0, 255));
+			CSprite2d::DrawRect(CRect(x + 3.0f, y + 4.0f, x + sz - 3.0f, y + sz - 2.0f),
+				CRGBA(c.red, c.green, c.blue, 255));
+		}
+		CFont::PrintString(x + sz + 5.0f, y + 2.0f, CRadar::GetLegendText(sprite));
+	}
+	CFont::DrawFonts();
+}
+
 void
 DrawFullMap(void)
 {
@@ -441,6 +511,12 @@ DrawFullMap(void)
 
 	CRadar::DrawBottomTouchMapTiles();
 	DrawRoute(2.0f);
+	// The legend lists what this frame's map draws: DrawRadarSprite and
+	// DrawBlips add each icon while m_bMenuMapActive is set.
+	for(int i = 0; i < NUM_MAP_LEGENDS; i++)
+		CRadar::MapLegendList[i] = RADAR_SPRITE_NONE;
+	CRadar::MapLegendCounter = 0;
+	CRadar::MapLegendList[CRadar::MapLegendCounter++] = RADAR_SPRITE_MAP_HERE;
 	CRadar::DrawBlips();
 	{
 		// Player arrow, north up (the radar's arrow formula with heading 0).
@@ -464,6 +540,10 @@ DrawFullMap(void)
 	DrawButton(kCentreButton, "ME", m.pressed == BUTTON_CENTRE);
 	if(WaypointActive())
 		DrawButton(kClearButton, "CLR", m.pressed == BUTTON_CLEAR);
+	DrawButton(kLegendButton, "KEY", m.pressed == BUTTON_LEGEND || m.legendOpen);
+	CFont::DrawFonts();
+	if(m.legendOpen)
+		DrawLegendPanel();
 
 	// Bottom strip: tapped blip, or route status.
 	wchar status[64];

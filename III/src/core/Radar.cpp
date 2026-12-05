@@ -23,6 +23,35 @@ float CRadar::m_radarRange;
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 bool CRadar::m_bDrawingBottomScreen;
 bool CRadar::m_bBottomTouchMap;
+int16 CRadar::BottomMapLegend[RADAR_SPRITE_COUNT];
+int16 CRadar::BottomMapLegendCount;
+
+const char*
+CRadar::BottomMapLegendName(int32 sprite)
+{
+	switch(sprite) {
+	case RADAR_SPRITE_ASUKA: return "Asuka";
+	case RADAR_SPRITE_BOMB: return "Bomb shop";
+	case RADAR_SPRITE_CAT: return "Catalina";
+	case RADAR_SPRITE_CENTRE: return "You are here";
+	case RADAR_SPRITE_COPCAR: return "Police";
+	case RADAR_SPRITE_DON: return "Donald Love";
+	case RADAR_SPRITE_EIGHT: return "8-Ball";
+	case RADAR_SPRITE_EL: return "El Burro";
+	case RADAR_SPRITE_ICE: return "D-Ice";
+	case RADAR_SPRITE_JOEY: return "Joey";
+	case RADAR_SPRITE_KENJI: return "Kenji";
+	case RADAR_SPRITE_LIZ: return "Contact";
+	case RADAR_SPRITE_LUIGI: return "Luigi";
+	case RADAR_SPRITE_RAY: return "Ray";
+	case RADAR_SPRITE_SAL: return "Salvatore";
+	case RADAR_SPRITE_SAVE: return "Safehouse";
+	case RADAR_SPRITE_SPRAY: return "Pay 'n' Spray";
+	case RADAR_SPRITE_TONY: return "Toni";
+	case RADAR_SPRITE_WEAPON: return "Ammu-Nation";
+	default: return nil;
+	}
+}
 #endif
 sRadarTrace CRadar::ms_RadarTrace[NUMRADARBLIPS];
 CVector2D vec2DRadarOrigin;
@@ -965,6 +994,13 @@ void CRadar::DrawRadarSprite(uint16 sprite, float x, float y, uint8 alpha)
 #ifdef ENABLE_3DS_BOTTOM_RADAR
 	if(m_bDrawingBottomScreen)
 		sizeX = sizeY = 9.0f;
+	if(m_bBottomTouchMap && sprite < RADAR_SPRITE_COUNT && sprite != RADAR_SPRITE_NORTH) {
+		int i = 0;
+		while(i < BottomMapLegendCount && BottomMapLegend[i] != sprite)
+			i++;
+		if(i == BottomMapLegendCount && BottomMapLegendCount < RADAR_SPRITE_COUNT)
+			BottomMapLegend[BottomMapLegendCount++] = sprite;
+	}
 #endif
 	RadarSprites[sprite]->Draw(CRect(x - sizeX, y - sizeY, x + sizeX, y + sizeY), CRGBA(255, 255, 255, alpha));
 }
