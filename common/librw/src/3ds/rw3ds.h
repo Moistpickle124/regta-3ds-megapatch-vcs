@@ -136,6 +136,8 @@ float32 ps2SilhouetteWeight(Atomic *atomic);
 void setPS2SilhouettesEnabled(bool enabled);
 // Current-frame softness, applied to each eye before HUD drawing.
 void renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 alpha = 30.0f);
+// reVCS: VCS's radiosity for the PS2 Graphics pass (0..255; intensity 0: off)
+void setPS2Radiosity(float32 intensity, float32 limit);
 // Stereo only: D-pad Up = Normal View, Down = Extended Depth.
 void handle3DSStereoDepthDPad(uint32 buttonsDown);
 bool32 shouldSkipStereoFrame(void);

@@ -23,6 +23,8 @@ void im2DRenderIndexedPrimitive(PrimitiveType primType,
 void im2DRenderBlit();
 void im2DRenderPS2Overlay(C3D_Tex *texture, float32 red, float32 green, float32 blue,
 	float32 alpha, float32 offsetX, float32 offsetY);
+void im2DRenderPS2Radiosity(C3D_Tex *texture, float32 limit, float32 scale,
+	float32 offsetX, float32 offsetY);
   
 void openIm3D(void);
 void closeIm3D(void);

@@ -358,6 +358,65 @@ im2DRenderPS2Overlay(C3D_Tex *texture, float32 red, float32 green, float32 blue,
 	SetRenderState(ALPHATESTFUNC, alphaFunction);
 }
 
+/* reVCS's radiosity (the PS2's glow): the frame's light above a limit,
+ * scaled and added back. Stage 0 subtracts the limit (the combiner clamps at
+ * 0), stage 1 multiplies by the vertex colour (the scale, doubled). Drawn
+ * additively, a few times at small offsets for the PS2's soft spread. */
+void
+im2DRenderPS2Radiosity(C3D_Tex *texture, float32 limit, float32 scale,
+	float32 offsetX, float32 offsetY)
+{
+	const uint32 alphaFunction = GetRenderState(ALPHATESTFUNC);
+	SetRenderState(FOGENABLE, false);
+	SetRenderState(ZTESTENABLE, false);
+	SetRenderState(ZWRITEENABLE, false);
+	SetRenderState(CULLMODE, CULLNONE);
+	SetRenderState(ALPHATESTFUNC, ALPHAALWAYS);
+	SetRenderState(VERTEXALPHA, true);
+	SetRenderState(SRCBLEND, BLENDONE);
+	SetRenderState(DESTBLEND, BLENDONE);
+	im2dShader->use();
+	flushCache();
+	im2DSetXform();
+	setVertexLayout(&im2DVao);
+	C3D_TexBind(0, texture);
+	const C3D_TexEnv previousEnv0 = *C3D_GetTexEnv(0);
+	const C3D_TexEnv previousEnv1 = *C3D_GetTexEnv(1);
+	const uint8 l = (uint8)(limit < 0.0f ? 0.0f : limit > 1.0f ? 255.0f : limit * 255.0f + 0.5f);
+	C3D_TexEnv *env0 = C3D_GetTexEnv(0);
+	C3D_TexEnvInit(env0);
+	C3D_TexEnvSrc(env0, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, (GPU_TEVSRC)0);
+	C3D_TexEnvFunc(env0, C3D_RGB, GPU_SUBTRACT);
+	C3D_TexEnvSrc(env0, C3D_Alpha, GPU_PRIMARY_COLOR, (GPU_TEVSRC)0, (GPU_TEVSRC)0);
+	C3D_TexEnvFunc(env0, C3D_Alpha, GPU_REPLACE);
+	C3D_TexEnvColor(env0, 0xFF000000u | l << 16 | l << 8 | l);
+	C3D_TexEnv *env1 = C3D_GetTexEnv(1);
+	C3D_TexEnvInit(env1);
+	C3D_TexEnvSrc(env1, C3D_RGB, GPU_PREVIOUS, GPU_PRIMARY_COLOR, (GPU_TEVSRC)0);
+	C3D_TexEnvFunc(env1, C3D_RGB, GPU_MODULATE);
+	C3D_TexEnvScale(env1, C3D_RGB, GPU_TEVSCALE_2);
+	const float32 k = scale * 0.5f > 1.0f ? 1.0f : scale * 0.5f;
+	const float coords[4][4] = {
+		{0.0f,   0.0f,   240.0f/256.0f, 1.0f},
+		{400.0f, 0.0f,   240.0f/256.0f, 112.0f/512.0f},
+		{400.0f, 240.0f, 0.0f,          112.0f/512.0f},
+		{0.0f,   240.0f, 0.0f,          1.0f}
+	};
+	const uint16 indices[6] = {0, 1, 2, 0, 2, 3};
+	C3D_ImmDrawBegin(GPU_TRIANGLES);
+	for(int i = 0; i < 6; ++i){
+		const float *v = coords[indices[i]];
+		C3D_ImmSendAttrib(v[0] + offsetX, v[1] + offsetY, 0.0f, 1.0f);
+		C3D_ImmSendAttrib(k, k, k, 1.0f);
+		C3D_ImmSendAttrib(v[2], v[3], 0.0f, 0.0f);
+	}
+	C3D_ImmDrawEnd();
+	profileRecordDraw(6, PROFILE_DRAW_IM2D);
+	C3D_SetTexEnv(0, &previousEnv0);
+	C3D_SetTexEnv(1, &previousEnv1);
+	SetRenderState(ALPHATESTFUNC, alphaFunction);
+}
+
 void
 openIm3D(void)
 {

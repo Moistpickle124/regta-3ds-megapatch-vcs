@@ -2010,6 +2010,17 @@ ps2SilhouetteWeight(Atomic *atomic)
 	return PS2Graphics3DS::SilhouetteWeight(nearestDepth, cam->fogPlane, rwStateCache.fogEnd, ps2GraphicsGame);
 }
 
+/* reVCS: VCS's radiosity, from its timecycle (intensity, limit 0..255).
+ * Off (0) unless a game sets it each frame; the other games never do. */
+static float32 ps2RadiosityIntensity, ps2RadiosityLimit;
+
+void
+setPS2Radiosity(float32 intensity, float32 limit)
+{
+	ps2RadiosityIntensity = intensity;
+	ps2RadiosityLimit = limit;
+}
+
 // Retain pre-HUD world history separately for each native eye format. Native
 // copies split the command list, so history sampling completes before overwrite.
 void
@@ -2070,6 +2081,17 @@ renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 
 		// Desktop's shifted second overlay: a subtle two-pixel image echo,
 		// not a dark-corner vignette. Same displacement in both eyes.
 		im2DRenderPS2Overlay(&ps2EyeTexture[eye], gain[0], gain[1], gain[2], 0.18f, 2.0f, 2.0f);
+		// Radiosity: what is brighter than the limit glows, spread over
+		// four taps around the pixel; each adds a quarter, so the whole
+		// adds (colour - limit) * intensity/32 as VCS's does. From the
+		// stored (ungraded) frame, after the grade, so it never feeds back.
+		if(ps2RadiosityIntensity > 0.0f){
+			const float32 limit = ps2RadiosityLimit / 255.0f;
+			const float32 scale = ps2RadiosityIntensity / 128.0f;
+			static const float32 taps[4][2] = {{-2.0f, -2.0f}, {2.0f, -2.0f}, {-2.0f, 2.0f}, {2.0f, 2.0f}};
+			for(int32 t = 0; t < 4; ++t)
+				im2DRenderPS2Radiosity(&ps2EyeTexture[eye], limit, scale, taps[t][0], taps[t][1]);
+		}
 		ps2HistoryValid[eye] = true;
 	}
 	ps2HistoryTick = tick;
