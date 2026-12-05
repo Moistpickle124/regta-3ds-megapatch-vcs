@@ -245,6 +245,24 @@ vehicleDecalDepthOffset(Atomic *atomic)
 	return offset > minOffset ? offset : minOffset;
 }
 
+// Reversed perspective depth is A / z + B: pushing an atomic dz further away
+// at depth z is -A * dz / (z * (z + dz)), measured at its nearest point.
+static float
+farDepthPushOffset(Atomic *atomic, float push)
+{
+	Camera *camera = (Camera*)engine->currentCamera;
+	if(push <= 0.0f || camera == nil || camera->projection != Camera::PERSPECTIVE)
+		return 0.0f;
+	const float near = gpuNearPlane(camera->nearPlane, camera->farPlane), far = camera->farPlane;
+	if(!(near > 0.0f && far > near)) return 0.0f;
+	const Matrix &view = *camera->getFrame()->getLTM();
+	const Sphere &bounds = *atomic->getWorldBoundingSphere();
+	float depth = dot(sub(bounds.center, view.pos), view.at) - bounds.radius;
+	if(depth < 50.0f) depth = 50.0f;
+	const float a = near * far / (far - near);
+	return -a * push / (depth * (depth + push));
+}
+
 void
 drawVehicleMesh(InstanceDataHeader *header, InstanceData *inst,
 	ProfileDrawClass drawClass, Atomic *atomic, float &decalDepthOffset)
@@ -587,6 +605,9 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 	const uint32 oldAlphaFunc = GetRenderState(ALPHATESTFUNC);
 	const uint32 oldAlphaRef = GetRenderState(ALPHATESTREF);
 	setWorldMatrix(atomic->getFrame()->getLTM());
+	const float depthPush = farDepthPushOffset(atomic, getEntityRenderStyle().depthPush);
+	if(depthPush != 0.0f)
+		C3D_DepthMap(true, -1.0f, depthPush);
 	const bool solidPass = oldZWrite && GetRenderState(SRCBLEND) == BLENDSRCALPHA &&
 		GetRenderState(DESTBLEND) == BLENDINVSRCALPHA;
 	float silhouette = header->vegetationProxy < 0 && solidPass ? ps2SilhouetteWeight(atomic) : 0.0f;
@@ -674,6 +695,8 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 		renderVegetationProxy(atomic,header->vegetationProxy,canopyBlend);
 		SetRenderState(ZWRITEENABLE,oldZWrite);
 	}
+	if(depthPush != 0.0f)
+		C3D_DepthMap(true, -1.0f, 0.0f);
 }
 
 }

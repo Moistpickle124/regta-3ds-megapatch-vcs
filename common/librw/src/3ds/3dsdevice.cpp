@@ -1350,7 +1350,7 @@ setWorldMatrix(Matrix *mat, float positionScale)
 	}
 }
 
-static EntityRenderStyle entityRenderStyle = {1.f, 1.f, false, false, false};
+static EntityRenderStyle entityRenderStyle = {1.f, 1.f, false, false, false, 0.f};
 EntityRenderStyle getEntityRenderStyle(void) { return entityRenderStyle; }
 void setEntityRenderStyle(EntityRenderStyle style) { entityRenderStyle = style; }
 

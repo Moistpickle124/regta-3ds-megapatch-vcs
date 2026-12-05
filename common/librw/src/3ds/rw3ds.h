@@ -403,6 +403,10 @@ struct EntityRenderStyle {
 	bool untexturedBlackDecal;
 	bool worldBuilding;
 	bool worldSkyline;
+	// reVCS far (lod, superlod) buildings: drawn this many world units
+	// further away in depth, so the near buildings in the same place always
+	// win over the stand-in (0: as placed)
+	float depthPush;
 };
 EntityRenderStyle getEntityRenderStyle(void);
 void setEntityRenderStyle(EntityRenderStyle style);
