@@ -7,11 +7,15 @@ project_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 usage()
 {
 	cat <<'EOF'
-Usage: scripts/setup-game.sh [re3|revc|relcs] [ORIGINAL_GAME_DIR] [SD_3DS_DIR]
+Usage: scripts/setup-game.sh [re3|revc|relcs|revcs] [ORIGINAL_GAME_DIR] [SD_3DS_DIR]
 
 With no arguments, the script asks for all three values interactively.
 SD_3DS_DIR is the /3ds directory on the mounted SD card, not the card root.
 The original game directory is read-only and is never modified.
+
+revcs (Vice City Stories): ORIGINAL_GAME_DIR is the PS2 disc image (.iso),
+and SD_3DS_DIR/relcs must already hold the converted Liberty City Stories.
+It runs scripts/setup-vcs.sh into SD_3DS_DIR/revcs.
 EOF
 }
 
@@ -25,7 +29,7 @@ original=${2:-}
 sd_3ds=${3:-}
 
 if [ -z "$game" ]; then
-	printf 'Game (re3 / revc / relcs): '
+	printf 'Game (re3 / revc / relcs / revcs): '
 	IFS= read -r game
 fi
 if [ -z "$original" ]; then
@@ -50,6 +54,11 @@ case "$game" in
 	relcs|lcs|stories)
 		game=relcs
 		source_tree="$project_root/stories"
+		;;
+	revcs|vcs)
+		# Vice City Stories converts from the disc image in many steps of
+		# its own (docs/vcs-port.md): hand the whole job to setup-vcs.sh.
+		exec sh "$script_dir/setup-vcs.sh" "$original" "$sd_3ds/relcs" "$sd_3ds/revcs"
 		;;
 	*)
 		echo "Unknown game: $game" >&2

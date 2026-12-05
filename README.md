@@ -127,6 +127,7 @@ REGTA-3DSPort-Complete/
 ├── III/          GTA III / re3 game tree
 ├── miami/        Vice City / reVC game tree
 ├── stories/      Liberty City Stories / reLCS game tree
+├── vcs/          Vice City Stories / reVCS game tree (on the LCS engine; work in progress)
 ├── gamefiles/    selected runtime overrides for the three games
 ├── scripts/      setup, build, layout-check and 3DSX install helpers
 ├── packaging/    CIA scripts and finished CGFX banners, audio and icons
@@ -144,6 +145,7 @@ one game. Each game's `vendor` folder links to the shared libraries in `common`.
 | `III` | Grand Theft Auto III | PC | `sdmc:/3ds/re3/` | `re3.3dsx` |
 | `miami` | Grand Theft Auto: Vice City | PC | `sdmc:/3ds/miami/` | `revc.3dsx` |
 | `stories` | Grand Theft Auto: Liberty City Stories | PS2 | `sdmc:/3ds/relcs/` | `relcs.3dsx` |
+| `vcs` | Grand Theft Auto: Vice City Stories (in progress) | PS2 disc image | `sdmc:/3ds/revcs/` | `revcs.3dsx` |
 
 Vice City uses `/3ds/miami` for data and `revc.3dsx` for the executable.
 Older reLCS builds may have used `/3ds/restories`; move that `userfiles` folder
@@ -162,6 +164,21 @@ Then, from the repository root:
 
 Replace `relcs` with `re3` or `revc` and provide the corresponding PC game
 directory when preparing either PC title.
+
+Vice City Stories converts straight from your PS2 disc image, and borrows
+engine files from a converted Liberty City Stories, so set up LCS first:
+
+```sh
+./scripts/setup-game.sh revcs "/path/to/VCS.iso" "/Volumes/SD/3ds"
+./scripts/build.sh revcs
+./scripts/install-3dsx.sh revcs "/Volumes/SD/3ds"
+```
+
+`setup-game.sh revcs` runs `scripts/setup-vcs.sh`. It checks its tools and
+inputs first and says what is missing, builds the converter, and runs each
+conversion step, skipping steps finished on an earlier run. One input cannot
+be shipped: the Sanny Builder Library's `vcs_vcs.json` and `lcs_lcs.json`
+(the script says where to put them). See `docs/vcs-port.md` for the steps.
 
 Installing the executable does not install the game data. Both CIA and 3DSX
 builds load it from the matching folder under `sdmc:/3ds/`.
