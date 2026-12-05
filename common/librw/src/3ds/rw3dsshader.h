@@ -39,6 +39,9 @@ struct Shader
 };
 
 extern Shader *currentShader;
+// The first combiner stage's RGB doubled on the current shader's chain (Leeds
+// overbright). Shader::use rebuilds the chain at 1x when it switches shaders.
+void setCombinerStage0Doubled(bool doubled);
 
 // fragment "shader" programs
 void combiner_simple();

@@ -1562,7 +1562,11 @@ setStereoExtendedDepth(bool32 extendedDepth)
 // timecycle ambient and adds the emissive colour (reVCS).
 static const float32 defaultPrelitScale[4] = {1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f};
 static float32 leedsPrelitScale[4] = {1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f, 1.0f/255.0f};
+// Overbright: half the light, doubled again after the texture (see
+// selectPrelitScale).
+static float32 leedsPrelitScaleHalf[4] = {0.5f/255.0f, 0.5f/255.0f, 0.5f/255.0f, 1.0f/255.0f};
 static bool32 leedsWorldLighting;
+static bool32 leedsOverbright = true;
 static float32 uploadedPrelitScale[4];
 static bool32 uploadedPrelitScaleValid;
 
@@ -1585,17 +1589,40 @@ setLeedsWorldLighting(bool32 enabled, float32 red, float32 green, float32 blue)
 	leedsPrelitScale[1] = green / 255.0f;
 	leedsPrelitScale[2] = blue / 255.0f;
 	leedsPrelitScale[3] = 1.0f / 255.0f;	// vertex alpha is unchanged
+	for(int i = 0; i < 3; i++)
+		leedsPrelitScaleHalf[i] = leedsPrelitScale[i] * 0.5f;
+	leedsPrelitScaleHalf[3] = leedsPrelitScale[3];
 }
 
-bool32
-selectPrelitScale(Atomic *atomic)
+void
+setLeedsOverbright(bool32 enabled)
+{
+	leedsOverbright = enabled;
+}
+
+int32
+selectPrelitScale(Atomic *atomic, bool32 ambientOnly)
 {
 	// Only lit geometry of world buildings: unlit additive shells (night
 	// lights) and every actor, prop and effect keep the original weighting.
 	const bool32 leeds = leedsWorldLighting && entityRenderStyle.worldBuilding &&
 		(atomic->geometry->flags & Geometry::LIGHT);
-	uploadPrelitScale(leeds ? leedsPrelitScale : defaultPrelitScale);
-	return leeds;
+	if(!leeds){
+		uploadPrelitScale(defaultPrelitScale);
+		return PRELIT_DEFAULT;
+	}
+	/* The PS2 takes vertex colour 0x80 as 1.0, so a building's light runs to
+	 * twice the texture's brightness; the shader clamps its colour at 1.0
+	 * before the texture. Overbright: the shader computes half the light
+	 * (prelight here, the emissive term through the material's ambient) and
+	 * the first combiner stage doubles it after the texture. Below the clamp
+	 * nothing changes; above it the light carries on to 2.0 as on the PS2. */
+	if(leedsOverbright && ambientOnly){
+		uploadPrelitScale(leedsPrelitScaleHalf);
+		return PRELIT_LEEDS_OVERBRIGHT;
+	}
+	uploadPrelitScale(leedsPrelitScale);
+	return PRELIT_LEEDS;
 }
 
 void

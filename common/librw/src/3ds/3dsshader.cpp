@@ -21,6 +21,7 @@ namespace rw {
 namespace c3d {
 
 Shader *currentShader = NULL;
+static bool stage0Doubled;
 
 DVLB_s* Shader::dvlb = NULL;
 DVLB_s* Shader::fogDvlb = NULL;
@@ -69,7 +70,16 @@ Shader::use(void)
 		// even when a shader is selected again without an intervening draw.
 		invalidateFinalRenderStageCache();
 		currentShader = this;
+		stage0Doubled = false;
 	}
+}
+
+void
+setCombinerStage0Doubled(bool doubled)
+{
+	if(stage0Doubled == doubled) return;
+	C3D_TexEnvScale(C3D_GetTexEnv(0), C3D_RGB, doubled ? GPU_TEVSCALE_2 : GPU_TEVSCALE_1);
+	stage0Doubled = doubled;
 }
 
 void

@@ -121,7 +121,13 @@ void setPS2FogMaximum(float32 maximum);
 // Leeds world lighting (reVCS): lit world buildings on the ambient-only path
 // use prelight * (red, green, blue)/255 + ambient instead of prelight + ambient.
 void setLeedsWorldLighting(bool32 enabled, float32 red, float32 green, float32 blue);
-bool32 selectPrelitScale(Atomic *atomic);
+// The PS2's 2x vertex colour for those buildings (on by default): their light
+// may reach twice the texture's brightness instead of stopping at once.
+void setLeedsOverbright(bool32 enabled);
+enum { PRELIT_DEFAULT, PRELIT_LEEDS, PRELIT_LEEDS_OVERBRIGHT };
+// ambientOnly: the atomic takes the shader's ambient-only path (no directional
+// lights), the only one that reads the prelight scale.
+int32 selectPrelitScale(Atomic *atomic, bool32 ambientOnly);
 void resetPrelitScale(void);
 float32 ps2WorldRange(void);
 void setPS2SilhouetteWeight(float32 weight);

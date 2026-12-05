@@ -602,8 +602,11 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 	if(silhouette > 0.0f && !ps2SilhouetteShader)
 		ps2SilhouetteShader = Shader::create(VSH_PRG_DEFAULT, silhouetteCombiner, true);
 	if(!ps2SilhouetteShader) silhouette = 0.0f;
-	if(silhouette < 1.0f) lightingCB(atomic);
-	const bool32 leedsLit = selectPrelitScale(atomic);
+	const int32 numDirectionals = silhouette < 1.0f ? lightingCB(atomic) : 0;
+	const int32 prelit = selectPrelitScale(atomic, numDirectionals == 0 && silhouette <= 0.0f);
+	const bool32 leedsLit = prelit != PRELIT_DEFAULT;
+	// Half the light in the shader, doubled after the texture (selectPrelitScale).
+	const bool overbright = prelit == PRELIT_LEEDS_OVERBRIGHT;
 
 	setAttribPointers(header);
 	// Keep each eye's material order, but bind its framebuffer only once per
@@ -617,8 +620,10 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 		ps2SilhouetteShader->use();
 		// Update only the material stages; keep the cached distance-fog stage.
 		silhouetteCombiner();
-	}else
+	}else{
 		defaultShader->use();
+		setCombinerStage0Doubled(overbright);
+	}
 
 	while(n--){
 		m = inst->material;
@@ -640,8 +645,12 @@ defaultRenderCB(Atomic *atomic, InstanceDataHeader *header)
 			SetRenderState(ALPHATESTFUNC,ALPHAGREATEREQUAL);
 			SetRenderState(ALPHATESTREF,3);
 		}
-		if(silhouette < 1.0f)
-			setMaterial(canopy ? materialFlags | Geometry::MODULATE : materialFlags, color, m->surfaceProps);
+		if(silhouette < 1.0f){
+			SurfaceProperties surface = m->surfaceProps;
+			if(overbright)
+				surface.ambient *= 0.5f;	// the emissive term, halved with the prelight
+			setMaterial(canopy ? materialFlags | Geometry::MODULATE : materialFlags, color, surface);
+		}
 		setTexture(0, silhouette >= 1.0f ? nil : m->texture);
 		if(silhouette >= 1.0f) C3D_TexBind(0, nil);
 		rw::SetRenderState(VERTEXALPHA, inst->vertexAlpha || color.alpha != 0xFF);
