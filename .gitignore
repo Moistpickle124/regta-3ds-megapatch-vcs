@@ -13,7 +13,6 @@
 /scripts/tools/*
 !/scripts/tools/bake_vegetation.py
 !/scripts/tools/generate_install_manifest.py
-!/scripts/tools/build-vcs-converter.sh
 !/scripts/tools/build-r55-macos-arm64.sh
 !/scripts/tools/r55_macos_hostfix.py
 **/vegetation.vgi

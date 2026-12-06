@@ -57,8 +57,11 @@ case "$game" in
 		;;
 	revcs|vcs)
 		# Vice City Stories converts from the disc image in many steps of
-		# its own (docs/vcs-port.md): hand the whole job to setup-vcs.sh.
-		exec sh "$script_dir/setup-vcs.sh" "$original" "$sd_3ds/relcs" "$sd_3ds/revcs"
+		# its own: hand the whole job to setup-vcs.sh.  Its source is not
+		# public; it lives in a separate checkout at vcs/.
+		[ -f "$project_root/vcs/scripts/setup-vcs.sh" ] || {
+			echo "The reVCS source (vcs/) is not part of this repository." >&2; exit 2; }
+		exec sh "$project_root/vcs/scripts/setup-vcs.sh" "$original" "$sd_3ds/relcs" "$sd_3ds/revcs"
 		;;
 	*)
 		echo "Unknown game: $game" >&2

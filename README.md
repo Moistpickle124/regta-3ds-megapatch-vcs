@@ -127,7 +127,7 @@ REGTA-3DSPort-Complete/
 ├── III/          GTA III / re3 game tree
 ├── miami/        Vice City / reVC game tree
 ├── stories/      Liberty City Stories / reLCS game tree
-├── vcs/          Vice City Stories / reVCS game tree (on the LCS engine; work in progress)
+├── vcs/          Vice City Stories / reVCS (not public: a separate checkout goes here)
 ├── gamefiles/    selected runtime overrides for the three games
 ├── scripts/      setup, build, layout-check and 3DSX install helpers
 ├── packaging/    CIA scripts and finished CGFX banners, audio and icons
@@ -165,6 +165,9 @@ Then, from the repository root:
 Replace `relcs` with `re3` or `revc` and provide the corresponding PC game
 directory when preparing either PC title.
 
+The Vice City Stories (reVCS) source is not published in this repository.
+With a checkout of it at `vcs/`, the steps below apply.
+
 Vice City Stories converts straight from your PS2 disc image, and borrows
 engine files from a converted Liberty City Stories, so set up LCS first:
 
@@ -174,11 +177,11 @@ engine files from a converted Liberty City Stories, so set up LCS first:
 ./scripts/install-3dsx.sh revcs "/Volumes/SD/3ds"
 ```
 
-`setup-game.sh revcs` runs `scripts/setup-vcs.sh`. It checks its tools and
+`setup-game.sh revcs` runs `vcs/scripts/setup-vcs.sh`. It checks its tools and
 inputs first and says what is missing, builds the converter, and runs each
 conversion step, skipping steps finished on an earlier run. One input cannot
 be shipped: the Sanny Builder Library's `vcs_vcs.json` and `lcs_lcs.json`
-(the script says where to put them). See `docs/vcs-port.md` for the steps.
+(the script says where to put them). See `vcs/docs/vcs-port.md` for the steps.
 
 Installing the executable does not install the game data. Both CIA and 3DSX
 builds load it from the matching folder under `sdmc:/3ds/`.
