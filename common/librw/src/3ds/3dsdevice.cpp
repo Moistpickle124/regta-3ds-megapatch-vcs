@@ -2167,7 +2167,9 @@ beginUpdate(Camera *cam)
 
 	C3D_PHASE("gpu: stereo buffers");
 	ensureStereoBuffers(cam);
+	C3D_PHASE("gpu: vegetation cache");
 	loadVegetationCache();
+	C3D_PHASE("gpu: ending the grouped frame");
 	// 3D: omit the fresh-VBlank wait before each camera submission.
 	// Flag 0 still waits for GPU completion before reusing dynamic buffers.
 	// 2D, transfer completion and paired eye presentation remain unchanged.
