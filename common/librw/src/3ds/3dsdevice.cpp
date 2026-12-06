@@ -2119,6 +2119,7 @@ renderPS2Graphics(int32 game, float32 red, float32 green, float32 blue, float32 
 // other games, hence weak.
 extern "C" void BootSetPhase(const char *phase) __attribute__((weak));
 #define C3D_PHASE(p) do { if(BootSetPhase) BootSetPhase(p); } while(0)
+extern "C" const char *BootGetPhase(void) __attribute__((weak));
 extern "C" void BootLogText(const char *line) __attribute__((weak));
 
 /* Clears that found citro3d's GX queue stopped and restarted it (each was a
@@ -2164,6 +2165,9 @@ static void
 beginUpdate(Camera *cam)
 {
 	C3D_Mtx view, proj[2];
+	// the caller's phase resumes after the camera is set up, so its work
+	// isn't charged to the last mark here
+	const char *callerPhase = BootGetPhase ? BootGetPhase() : nil;
 
 	C3D_PHASE("gpu: stereo buffers");
 	ensureStereoBuffers(cam);
@@ -2295,6 +2299,8 @@ beginUpdate(Camera *cam)
 	updateFog(cam);
 
 	cameraRenderOn(cam);
+	if(callerPhase)
+		C3D_PHASE(callerPhase);
 }
 
 static void
