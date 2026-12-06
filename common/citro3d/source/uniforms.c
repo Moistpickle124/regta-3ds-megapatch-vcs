@@ -8,6 +8,8 @@ u16      C3D_BoolUnifs[2];
 bool C3D_FVUnifDirty[2][C3D_FVUNIF_COUNT];
 bool C3D_IVUnifDirty[2][C3D_IVUNIF_COUNT];
 bool C3D_BoolUnifsDirty[2];
+u8   C3D_FVUnifDirtyLo[2] = { C3D_FVUNIF_COUNT, C3D_FVUNIF_COUNT }, C3D_FVUnifDirtyHi[2];
+bool C3D_IVUnifAnyDirty[2];
 
 static struct
 {
@@ -37,8 +39,12 @@ void C3D_UpdateUniforms(GPU_SHADER_TYPE type)
 		i = 0;
 	}
 
-	// Update FVec uniforms
-	while (i < C3D_FVUNIF_COUNT)
+	// Update FVec uniforms, only in the range written since the last update
+	i = C3D_FVUnifDirtyLo[type];
+	const int fvEnd = C3D_FVUnifDirtyHi[type];
+	C3D_FVUnifDirtyLo[type] = C3D_FVUNIF_COUNT;
+	C3D_FVUnifDirtyHi[type] = 0;
+	while (i < fvEnd)
 	{
 		if (!C3D_FVUnifDirty[type][i])
 		{
@@ -48,7 +54,7 @@ void C3D_UpdateUniforms(GPU_SHADER_TYPE type)
 
 		// Find the number of consecutive dirty uniforms
 		int j;
-		for (j = i; j < C3D_FVUNIF_COUNT && C3D_FVUnifDirty[type][j]; j ++);
+		for (j = i; j < fvEnd && C3D_FVUnifDirty[type][j]; j ++);
 
 		// Upload the uniforms
 		GPUCMD_AddWrite(GPUREG_VSH_FLOATUNIFORM_CONFIG+offset, 0x80000000|i);
@@ -67,7 +73,7 @@ void C3D_UpdateUniforms(GPU_SHADER_TYPE type)
 	}
 
 	// Update IVec uniforms
-	for (i = 0; i < C3D_IVUNIF_COUNT; i ++)
+	for (i = 0; C3D_IVUnifAnyDirty[type] && i < C3D_IVUNIF_COUNT; i ++)
 	{
 		if (!C3D_IVUnifDirty[type][i]) continue;
 
@@ -75,6 +81,7 @@ void C3D_UpdateUniforms(GPU_SHADER_TYPE type)
 		C3D_IVUnifDirty[type][i] = false;
 		C3Di_IVUnifEverDirty[type][i] = false;
 	}
+	C3D_IVUnifAnyDirty[type] = false;
 
 	// Update bool uniforms
 	if (C3D_BoolUnifsDirty[type])
@@ -94,6 +101,9 @@ void C3Di_DirtyUniforms(GPU_SHADER_TYPE type)
 		C3D_FVUnifDirty[type][i] = C3D_FVUnifDirty[type][i] || C3Di_FVUnifEverDirty[type][i];
 	for (i = 0; i < C3D_IVUNIF_COUNT; i ++)
 		C3D_IVUnifDirty[type][i] = C3D_IVUnifDirty[type][i] || C3Di_IVUnifEverDirty[type][i];
+	C3D_FVUnifDirtyLo[type] = 0;
+	C3D_FVUnifDirtyHi[type] = C3D_FVUNIF_COUNT;
+	C3D_IVUnifAnyDirty[type] = true;
 }
 
 void C3Di_LoadShaderUniforms(shaderInstance_s* si)
@@ -118,6 +128,7 @@ void C3Di_LoadShaderUniforms(shaderInstance_s* si)
 			{
 				C3D_IVUnif[type][i] = si->intUniforms[i];
 				C3D_IVUnifDirty[type][i] = true;
+				C3D_IVUnifAnyDirty[type] = true;
 			}
 		}
 	}

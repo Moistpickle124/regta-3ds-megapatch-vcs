@@ -176,6 +176,8 @@ enum ProfileZone
 	PROFILE_ZONE_PPF_WAIT,    // display transfer waits
 	PROFILE_ZONE_PACE_SLEEP,  // stereo cadence sleep
 	PROFILE_ZONE_SKIN,        // CPU skinning
+	PROFILE_ZONE_SCENE,       // building the render list (game side)
+	PROFILE_ZONE_RENDER,      // drawing the 3D scene (game side)
 	PROFILE_ZONE_COUNT
 };
 void profileAddZone(ProfileZone zone, uint64 startTick);

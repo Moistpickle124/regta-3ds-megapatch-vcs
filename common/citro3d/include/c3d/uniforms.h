@@ -11,12 +11,19 @@ extern u16      C3D_BoolUnifs[2];
 extern bool C3D_FVUnifDirty[2][C3D_FVUNIF_COUNT];
 extern bool C3D_IVUnifDirty[2][C3D_IVUNIF_COUNT];
 extern bool C3D_BoolUnifsDirty[2];
+// The dirty FVec range [lo, hi) and whether any IVec is dirty, per shader
+// type: C3D_UpdateUniforms then skips the flag scan on draws that changed
+// nothing (most of them).
+extern u8   C3D_FVUnifDirtyLo[2], C3D_FVUnifDirtyHi[2];
+extern bool C3D_IVUnifAnyDirty[2];
 
 static inline C3D_FVec* C3D_FVUnifWritePtr(GPU_SHADER_TYPE type, int id, int size)
 {
 	int i;
 	for (i = 0; i < size; i ++)
 		C3D_FVUnifDirty[type][id+i] = true;
+	if (id < C3D_FVUnifDirtyLo[type]) C3D_FVUnifDirtyLo[type] = id;
+	if (id + size > C3D_FVUnifDirtyHi[type]) C3D_FVUnifDirtyHi[type] = id + size;
 	return &C3D_FVUnif[type][id];
 }
 
@@ -24,6 +31,7 @@ static inline C3D_IVec* C3D_IVUnifWritePtr(GPU_SHADER_TYPE type, int id)
 {
 	id -= 0x60;
 	C3D_IVUnifDirty[type][id] = true;
+	C3D_IVUnifAnyDirty[type] = true;
 	return &C3D_IVUnif[type][id];
 }
 

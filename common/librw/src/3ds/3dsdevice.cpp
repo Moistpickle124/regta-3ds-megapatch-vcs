@@ -1441,11 +1441,21 @@ flushCache(float32 entityOpacity)
 	}
 	uint32 color = rwStateCache.fogColor;
 	if(fog){
-		const float32 r = ((color >> 16) & 0xFF) * ps2FogColourCompensation[0];
-		const float32 g = ((color >> 8) & 0xFF) * ps2FogColourCompensation[1];
-		const float32 b = (color & 0xFF) * ps2FogColourCompensation[2];
-		const float32 scale = PS2Graphics3DS::FogColourScale(r, g, b, ps2ColourGain);
-		color = (uint32(r * scale) << 16) | (uint32(g * scale) << 8) | uint32(b * scale);
+		// The same for every draw of a frame: worked out when an input changes.
+		static uint32 fogIn = ~0u, fogOut;
+		static float32 fogComp[3], fogGain[3];
+		if(color != fogIn || memcmp(fogComp, ps2FogColourCompensation, sizeof(fogComp)) ||
+		   memcmp(fogGain, ps2ColourGain, sizeof(fogGain))){
+			fogIn = color;
+			memcpy(fogComp, ps2FogColourCompensation, sizeof(fogComp));
+			memcpy(fogGain, ps2ColourGain, sizeof(fogGain));
+			const float32 r = ((color >> 16) & 0xFF) * ps2FogColourCompensation[0];
+			const float32 g = ((color >> 8) & 0xFF) * ps2FogColourCompensation[1];
+			const float32 b = (color & 0xFF) * ps2FogColourCompensation[2];
+			const float32 scale = PS2Graphics3DS::FogColourScale(r, g, b, ps2ColourGain);
+			fogOut = (uint32(r * scale) << 16) | (uint32(g * scale) << 8) | uint32(b * scale);
+		}
+		color = fogOut;
 	}
 	applyFinalRenderStage(fog, color, entityOpacity);
 	setC3DRenderState(RWC3D_FOGMODE, GPU_NO_FOG);
@@ -2558,7 +2568,7 @@ static uint32 profileTopWorldDraws, profileTopIm2DDraws;
 static uint64 profileLastZeroWorldEvent;
 static FILE *profileLog;
 static bool profileChecked;
-static uint32 profileFrames, profileFrameNumber, profileLateFrames;
+static uint32 profileFrames, profileFrameNumber, profileLateFrames, profileStereoFrames;
 static uint64 profileWindowStart, profileLastPresent, profileMaxFrame;
 static float profileGpuMs, profileCpuMs, profileCmdBuf;
 
@@ -2651,6 +2661,8 @@ profileFramePresented(void)
 		profileMaxFrame = frameTicks;
 	if(profileTicksToMs(frameTicks) > 36.0f)
 		profileLateFrames++;
+	if(stereoControlsActive())
+		profileStereoFrames++;
 	profileGpuMs += C3D_GetDrawingTime();
 	profileCpuMs += C3D_GetProcessingTime();
 	const float cmd = C3D_GetCmdBufUsage();
@@ -2668,7 +2680,7 @@ profileFramePresented(void)
 		z[i] = profileTicksToMs(profileZoneTicks[i]) / n;
 	fprintf(profileLog,
 		"f %6lu %4.1ffps frame %4.1f max %4.1fms late>36ms %lu | "
-		"logic %4.1f (game %4.1f audio %4.1f stream %4.1f skin %4.1f) "
+		"logic %4.1f (game %4.1f audio %4.1f stream %4.1f skin %4.1f scene %4.1f render %4.1f) 3d %3.0f%% "
 		"beginwait %4.1f end %4.1f ppf %4.1f pace %4.1f | "
 		"gpu %4.1f c3dcpu %4.1f cmdbuf %2.0f%% | "
 		"draws world %lu skin %lu matfx %lu im2d %lu im3d %lu verts %lu | "
@@ -2677,6 +2689,7 @@ profileFramePresented(void)
 		profileTicksToMs(profileMaxFrame), (unsigned long)profileLateFrames,
 		z[PROFILE_ZONE_LOGIC], z[PROFILE_ZONE_GAMEPLAY], z[PROFILE_ZONE_AUDIO],
 		z[PROFILE_ZONE_STREAMING], z[PROFILE_ZONE_SKIN],
+		z[PROFILE_ZONE_SCENE], z[PROFILE_ZONE_RENDER], profileStereoFrames * 100.0f / n,
 		z[PROFILE_ZONE_BEGIN_WAIT], z[PROFILE_ZONE_FRAME_END],
 		z[PROFILE_ZONE_PPF_WAIT], z[PROFILE_ZONE_PACE_SLEEP],
 		profileGpuMs / n, profileCpuMs / n, profileCmdBuf * 100.0f,
@@ -2694,7 +2707,7 @@ profileFramePresented(void)
 	memset(gProfileDraws, 0, sizeof(gProfileDraws));
 	memset(gProfileVerts, 0, sizeof(gProfileVerts));
 	memset(profileCounters, 0, sizeof(profileCounters));
-	profileFrames = profileLateFrames = 0;
+	profileFrames = profileLateFrames = profileStereoFrames = 0;
 	profileMaxFrame = 0;
 	profileGpuMs = profileCpuMs = profileCmdBuf = 0.0f;
 	profileWindowStart = now;
