@@ -17,6 +17,9 @@ describes the original REGTA project, which the fork keeps intact.
 
 ## Megapatch
 
+**[Download the latest release](../../releases/latest)**: a CIA and a `.3dsx` for each game.
+No game data is included; see [Preparing game data](#preparing-game-data).
+
 - **No more swimming polygons**: water, shadows, skidmarks, coronas and glass
   are made camera-relative before the GPU's 24-bit floats see them; skinned
   peds can no longer tear in crowds; the GPU near plane and decal bias were

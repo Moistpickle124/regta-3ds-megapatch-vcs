@@ -31,6 +31,15 @@ for elf in "$workspace/III/build/re3.elf" "$workspace/miami/build/miami.elf" "$w
 done
 
 mkdir -p "$output"
+# Packages are built from copies without debug info and with the build
+# machine's home folder blanked out of newlib's assert strings.
+tmp="$(mktemp -d)"
+trap 'rm -r "$tmp"' EXIT
+strip_tool="${STRIP:-arm-none-eabi-strip}"
+for pair in re3:III/build/re3.elf miami:miami/build/miami.elf relcs:stories/build/relcs.elf; do
+  "$strip_tool" --strip-debug -o "$tmp/${pair%%:*}.dbg.elf" "$workspace/${pair#*:}"
+  python3 -I "$banner_root/tools/scrub_paths.py" "$tmp/${pair%%:*}.dbg.elf" "$tmp/${pair%%:*}.elf"
+done
 # Use the finished artwork and encoded sound unchanged. No scene export or
 # audio conversion is needed when packaging a new executable.
 for game in re3 revc relcs; do
@@ -64,22 +73,22 @@ done
   -o "$output/gtalcs.smdh"
 
 "$three_dsx_tool" \
-  "$workspace/III/build/re3.elf" \
+  "$tmp/re3.elf" \
   "$output/GTA3 For Nintendo 3DS.3dsx" \
   --smdh="$output/gta3.smdh"
 "$three_dsx_tool" \
-  "$workspace/miami/build/miami.elf" \
+  "$tmp/miami.elf" \
   "$output/GTAVC For Nintendo 3DS.3dsx" \
   --smdh="$output/gtavc.smdh"
 "$three_dsx_tool" \
-  "$workspace/stories/build/relcs.elf" \
+  "$tmp/relcs.elf" \
   "$output/GTALCS For Nintendo 3DS.3dsx" \
   --smdh="$output/gtalcs.smdh"
 
 "$makerom" -f cia \
   -o "$output/GTA3 For Nintendo 3DS.cia" \
   -rsf "$rsf" -target t \
-  -elf "$workspace/III/build/re3.elf" \
+  -elf "$tmp/re3.elf" \
   -icon "$output/gta3.smdh" \
   -banner "$output/re3.bnr" \
   -DAPP_TITLE='GTA3 For' \
@@ -89,7 +98,7 @@ done
 "$makerom" -f cia \
   -o "$output/GTAVC For Nintendo 3DS.cia" \
   -rsf "$rsf" -target t \
-  -elf "$workspace/miami/build/miami.elf" \
+  -elf "$tmp/miami.elf" \
   -icon "$output/gtavc.smdh" \
   -banner "$output/revc.bnr" \
   -DAPP_TITLE='GTAVC Fo' \
@@ -99,7 +108,7 @@ done
 "$makerom" -f cia \
   -o "$output/GTALCS For Nintendo 3DS.cia" \
   -rsf "$rsf" -target t \
-  -elf "$workspace/stories/build/relcs.elf" \
+  -elf "$tmp/relcs.elf" \
   -icon "$output/gtalcs.smdh" \
   -banner "$output/relcs.bnr" \
   -DAPP_TITLE='GTALCS F' \
