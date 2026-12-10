@@ -89,7 +89,7 @@ jobs:
           chmod +x makerom bannertool
           # 3dsxtool from the same r55 image the games are built with.
           docker run --rm -v "$PWD:/out" devkitpro/devkitarm:20200730 cp /opt/devkitpro/tools/bin/3dsxtool /out/
-          sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh binutils-arm-none-eabi
           ./makerom -version || true
       - name: Build CIA packages
         run: PATH="$PWD/tools-bin:$PATH" ./packaging/production_cia/build_production.sh
