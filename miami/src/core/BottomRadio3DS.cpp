@@ -8,6 +8,7 @@
 #include "Sprite2d.h"
 #include "Font.h"
 #include "Frontend.h"
+#include "Lists.h"
 #include "PlayerInfo.h"
 #include "Camera.h"
 #include "CutsceneMgr.h"
