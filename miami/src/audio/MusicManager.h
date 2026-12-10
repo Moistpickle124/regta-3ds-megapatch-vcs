@@ -93,6 +93,8 @@ public:
 	uint32 GetCarTuning();
 	uint32 GetNextCarTuning();
 	bool ChangeRadioChannel();
+	// 3DS radio deck: tune the current vehicle straight to a station.
+	bool TuneTo(uint32 station);
 	void RecordRadioStats();
 	void SetUpCorrectAmbienceTrack();
 	float *GetListenTimeArray();

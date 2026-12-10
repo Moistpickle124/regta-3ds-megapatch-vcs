@@ -1437,6 +1437,25 @@ cMusicManager::ChangeRadioChannel()
 	return !FinalMissionMusic::IsRadioLocked();
 }
 
+bool
+cMusicManager::TuneTo(uint32 station)
+{
+	if(!m_bIsInitialised || !PlayerInCar() || !ChangeRadioChannel())
+		return false;
+	CVehicle *veh = AudioManager.FindVehicleOfPlayer();
+	if(veh == nil || UsesPoliceRadio(veh) || UsesTaxiRadio(veh))
+		return false;
+	// Queue the same retune the station button would, so the usual
+	// static, station name and streaming logic all still run.
+	int32 presses = (int32)station - (int32)veh->m_nRadioStation;
+	while(presses < 0)
+		presses += NUM_RADIOS + 1;
+	gNumRetunePresses = presses % (NUM_RADIOS + 1);
+	gRetuneCounter = gNumRetunePresses ? 2 : 0;
+	RadioStaticCounter = 0;
+	return true;
+}
+
 // these two are empty
 void cMusicManager::Enable() {}
 void cMusicManager::Disable() {}

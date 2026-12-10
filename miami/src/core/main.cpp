@@ -24,6 +24,7 @@
 #include "Draw.h"
 #include "Sprite2d.h"
 #include "BottomMap3DS.h"
+#include "BottomRadio3DS.h"
 #include "Renderer.h"
 #include "Coronas.h"
 #include "WaterLevel.h"
@@ -596,6 +597,13 @@ RenderBottomRadar(void)
 	CSprite2d::InitPerFrame();
 	CRadar::m_bDrawingBottomScreen = true;
 #ifdef MAP_ENHANCEMENTS
+	if(BottomRadio3DS::IsOpen()) {
+		BottomRadio3DS::Draw();
+		CRadar::m_bDrawingBottomScreen = false;
+		RwCameraEndUpdate(BottomRadarCamera);
+		RwCameraShowRaster(BottomRadarCamera, nil, rwRASTERFLIPDONTWAIT);
+		return;
+	}
 	if(BottomMap3DS::IsOpen()) {
 		// Full-screen touch map replaces the radar, status rail and overlay.
 		BottomMap3DS::DrawFullMap();
@@ -646,6 +654,7 @@ RenderBottomRadar(void)
 	DrawBottomOriginalHud(player);
 #ifdef MAP_ENHANCEMENTS
 	BottomMap3DS::DrawMapButton();
+	BottomRadio3DS::DrawButton();
 #endif
 
 	if(CPad::Is3DSTouchOverlayVisible()) {

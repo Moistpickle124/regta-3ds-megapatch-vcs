@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           games="${{ github.event.inputs.games }}"
-          [ -z "$games" ] && games="revc re3 relcs revcs"
+          [ -z "$games" ] && games="revc re3 relcs"
           case " $games " in *" ${{ matrix.game }} "*) echo "run=1" >> "$GITHUB_OUTPUT" ;; *) echo "run=0" >> "$GITHUB_OUTPUT" ;; esac
       - uses: actions/checkout@v4
         if: steps.want.outputs.run == '1'
