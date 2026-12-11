@@ -6,6 +6,9 @@
 #include "crossplatform.h"
 #include "platform.h"
 #include "Frontend.h"
+#if defined(_3DS) && defined(ENABLE_3DS_BOTTOM_RADAR) && defined(MAP_ENHANCEMENTS)
+#include "BottomRadio3DS.h"
+#endif
 #include "Font.h"
 #include "FinalMissionMusic.h"
 #include "Pad.h"
@@ -3163,6 +3166,9 @@ CMenuManager::LoadAllTextures()
 		}
 
 #ifdef _3DS
+#if defined(ENABLE_3DS_BOTTOM_RADAR) && defined(MAP_ENHANCEMENTS)
+		BottomRadio3DS::KeepLogos();
+#endif
 		FinishMenuTextureCache3DS(frontendTxdSlot2, "MODELS/FRONTEN2.TXD", frontendTxdSlot2NeedsCache);
 #endif
 		CTxdStore::PopCurrentTxd();

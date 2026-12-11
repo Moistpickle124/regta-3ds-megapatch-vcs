@@ -10,4 +10,6 @@ namespace BottomRadio3DS
 	/* Lower camera must be active for both draw calls. */
 	void Draw(void);
 	void DrawButton(void);
+	/* Call while the menu's FRONTEN2 textures are the current TXD. */
+	void KeepLogos(void);
 }

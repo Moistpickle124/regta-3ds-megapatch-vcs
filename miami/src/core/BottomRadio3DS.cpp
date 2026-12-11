@@ -56,16 +56,29 @@ static const float kSliderLeft = 30.0f, kSliderRight = 100.0f;
 static const int kMaxVolume = 65;
 
 /* Station logos come from the player's own copy of the game: the same
- * textures the pause menu's audio page uses.  They are only held while the
- * deck is open. */
+ * textures the pause menu's audio page uses.  We take our own reference to
+ * them while the menu has them loaded, so opening the deck reads nothing from
+ * the SD card.  Never freed, so deliberately not a static array of sprites. */
 static const char *const kLogoNames[NUM_STATIONS][2] = {
 	{ "flash", "flashA" }, { "wave103", "wave103A" }, { "vrock", "vrockA" },
 	{ "emotion", "emotionA" }, { "fever", "feverA" }, { "wildstyle", "wildstyleA" },
 	{ "espantoso", "espantosoA" }, { "kchat", "kchatA" }, { "vcpr", "vcprA" },
 };
-static CSprite2d sLogos[NUM_STATIONS];
+static CSprite2d *sLogos;
 static bool sLogosLoaded;
 
+void
+KeepLogos(void)
+{
+	if(sLogosLoaded)
+		return;
+	sLogos = new CSprite2d[NUM_STATIONS];
+	for(int i = 0; i < NUM_STATIONS; i++)
+		sLogos[i].SetTexture(kLogoNames[i][0], kLogoNames[i][1]);
+	sLogosLoaded = true;
+}
+
+/* Fallback for when the menu never loaded its textures: slow, but only once. */
 static void
 LoadLogos(void)
 {
@@ -82,23 +95,12 @@ LoadLogos(void)
 	CTxdStore::LoadTxd(slot, "MODELS/FRONTEN2.TXD");
 	CTxdStore::AddRef(slot);
 	CTxdStore::SetCurrentTxd(slot);
-	for(int i = 0; i < NUM_STATIONS; i++)
-		sLogos[i].SetTexture(kLogoNames[i][0], kLogoNames[i][1]);
+	KeepLogos();
 	CTxdStore::PopCurrentTxd();
+	/* Our references keep the nine logos; the rest of the file is freed. */
+	CTxdStore::RemoveTxd(slot);
 	CStreaming::IHaveUsedStreamingMemory();
 	CTimer::Update();
-	sLogosLoaded = true;
-}
-
-static void
-UnloadLogos(void)
-{
-	if(!sLogosLoaded)
-		return;
-	for(int i = 0; i < NUM_STATIONS; i++)
-		sLogos[i].Delete();
-	CTxdStore::RemoveTxd(CTxdStore::FindTxdSlot("radiodeck"));
-	sLogosLoaded = false;
 }
 
 static void
@@ -147,7 +149,6 @@ HandleTouch(u32 held, u32 down, u32 up)
 	if(!CanShow() || BottomMap3DS::IsOpen()){
 		sOpen = sTouching = false;
 		sPressed = ID_NONE;
-		UnloadLogos();
 		return false;
 	}
 	if(down & KEY_TOUCH){
@@ -178,7 +179,6 @@ HandleTouch(u32 held, u32 down, u32 up)
 				LoadLogos();
 			}else if(sPressed == ID_CLOSE){
 				sOpen = false;
-				UnloadLogos();
 			}
 			else if(sPressed == ID_PREV || sPressed == ID_NEXT){
 				const uint32 cur = MusicManager.GetRadioInCar();
