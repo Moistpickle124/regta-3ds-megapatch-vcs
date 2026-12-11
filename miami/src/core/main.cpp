@@ -64,6 +64,7 @@
 #include "CutsceneMgr.h"
 #include "Lights.h"
 #include "Credits.h"
+#include "VCCoverArt3DS.h"
 #include "ZoneCull.h"
 #include "Timecycle.h"
 #include "TxdStore.h"
@@ -1165,6 +1166,19 @@ LoadSplash(const char *name)
 		return &splash;
 	if(splashTxdId == -1)
 		splashTxdId = CTxdStore::AddTxdSlot("splash");
+
+#ifdef EXPERIMENTAL_VC_COVER_ART_3DS
+	/* Cover-art title screen in place of LOADSC0. */
+	if(!strcasecmp(name, "LOADSC0")){
+		if(CTxdStore::GetSlot(splashTxdId)->texDict){
+			splash.Delete();
+			CTxdStore::RemoveTxd(splashTxdId);
+		}
+		VCCoverArt3DS::UseTitleScreen(splash);
+		if(splash.m_pTexture)
+			return &splash;
+	}
+#endif
 
 	txd = CTxdStore::GetSlot(splashTxdId)->texDict;
 	if(txd)

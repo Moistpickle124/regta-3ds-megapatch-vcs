@@ -8,7 +8,22 @@
 #include "Frontend.h"
 #if defined(_3DS) && defined(ENABLE_3DS_BOTTOM_RADAR) && defined(MAP_ENHANCEMENTS)
 #include "BottomRadio3DS.h"
+
 #endif
+#include "VCCoverArt3DS.h"
+
+/* Where the corner logo is drawn (original: 130x130 menu units).  The
+ * cover logo is drawn big like on the box art: 220x220 pixels on the 3DS
+ * top screen, filling the left side next to the girl. */
+#ifdef EXPERIMENTAL_VC_COVER_ART_3DS
+#define VC_LOGO_W (220.0f * DEFAULT_SCREEN_WIDTH / 400.0f)
+#define VC_LOGO_H (220.0f * DEFAULT_SCREEN_HEIGHT / 240.0f)
+#else
+#define VC_LOGO_W 130.0f
+#define VC_LOGO_H 130.0f
+#endif
+#define VC_LOGO_RECT(left) CRect(SCREEN_STRETCH_X(left), MENU_Y(8.0f), SCREEN_STRETCH_X(27.0f) + MENU_X(VC_LOGO_W), MENU_Y(8.0f + VC_LOGO_H))
+
 #include "Font.h"
 #include "FinalMissionMusic.h"
 #include "Pad.h"
@@ -2579,9 +2594,9 @@ CMenuManager::DrawBackground(bool transitionCall)
 
 	if (m_nCurrScreen != MENUPAGE_OUTRO)
 		if (m_firstStartCounter == 255) {
-			m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(CRect(SCREEN_STRETCH_X(27.0f), MENU_Y(8.0f), SCREEN_STRETCH_X(27.0f) + MENU_X(130.f), MENU_Y(138.0f)), CRGBA(255, 255, 255, 255));
+			m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(VC_LOGO_RECT(27.0f), CRGBA(255, 255, 255, 255));
 		} else {
-			m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(CRect(SCREEN_STRETCH_X(27.0f), MENU_Y(8.0f), SCREEN_STRETCH_X(27.0f) + MENU_X(130.f), MENU_Y(138.0f)), CRGBA(255, 255, 255, FadeIn(255)));
+			m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(VC_LOGO_RECT(27.0f), CRGBA(255, 255, 255, FadeIn(255)));
 		}
 
 	if (m_ShowEmptyBindingError) {
@@ -3083,6 +3098,7 @@ CMenuManager::InitialiseChangedLanguageSettings()
 #include "../../../../common/3ds/MenuTextureCache.h"
 #endif
 
+
 void
 CMenuManager::LoadAllTextures()
 {
@@ -3129,6 +3145,10 @@ CMenuManager::LoadAllTextures()
 
 #ifdef _3DS
 	FinishMenuTextureCache3DS(frontendTxdSlot1, "MODELS/FRONTEN1.TXD", frontendTxdSlot1NeedsCache);
+#endif
+#ifdef EXPERIMENTAL_VC_COVER_ART_3DS
+	VCCoverArt3DS::UseMenuBackground(m_aFrontEndSprites[MENUSPRITE_BACKGROUND]);
+	VCCoverArt3DS::UseMenuLogo(m_aFrontEndSprites[MENUSPRITE_VCLOGO]);
 #endif
 	CTxdStore::PopCurrentTxd();
 	CStreaming::IHaveUsedStreamingMemory();
@@ -5915,7 +5935,7 @@ CMenuManager::DrawQuitGameScreen(void)
 	if (splash == nil)
 		splash = LoadSplash("OUTRO");
 
-	m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(CRect(SCREEN_STRETCH_X(28.0f), MENU_Y(8.0f), SCREEN_STRETCH_X(27.0f) + MENU_X(130.f), MENU_Y(138.0f)), CRGBA(255, 255, 255, 255 - alpha));
+	m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(VC_LOGO_RECT(28.0f), CRGBA(255, 255, 255, 255 - alpha));
 
 	// Or we can see menu background from sides
 #ifdef ASPECT_RATIO_SCALE
