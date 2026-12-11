@@ -255,10 +255,9 @@ FitText(float x, float y, const char *text, float scaleX, float scaleY, float ma
 static void
 DrawBox(const Box &b, const char *text, bool lit, const CRGBA &ink)
 {
-	Fill(b.left, b.top, b.right, b.bottom,
-		lit ? CRGBA(255, 190, 235, 255) : CRGBA(200, 60, 150, 255));
-	Fill(b.left + 2.0f, b.top + 2.0f, b.right - 2.0f, b.bottom - 2.0f,
-		lit ? CRGBA(130, 30, 100, 255) : CRGBA(30, 18, 48, 255));
+	BottomMap3DS::RoundBox(b.left, b.top, b.right, b.bottom,
+        lit ? CRGBA(130, 30, 100, 255) : CRGBA(30, 18, 48, 255),
+        lit ? CRGBA(255, 190, 235, 255) : CRGBA(200, 60, 150, 255));
 	Text((b.left + b.right) * 0.5f, (b.top + b.bottom) * 0.5f - 7.0f, text, ink);
 }
 

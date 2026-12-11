@@ -618,6 +618,7 @@ RenderBottomRadar(void)
 	CRadar::m_bDrawingBottomScreen = false;
 	CWeapon *weapon = player->GetWeapon();
 	const CRect iconRect(261.0f, 179.0f, 315.0f, 233.0f);
+    for(int i = 0; i < 44; i++){ const int e = i < 22 ? i : 43 - i; const float c = e == 0 ? 7 : e == 1 ? 5 : e == 2 ? 3 : e < 5 ? 2 : e < 7 ? 1 : 0; CSprite2d::DrawRect(CRect(266.0f + c, 184.0f + i, 311.0f - c, 185.0f + i), CRGBA(0, 0, 0, 255)); }
 	int weaponType = weapon->m_eWeaponType;
 	CWeaponInfo *weaponInfo = CWeaponInfo::GetWeaponInfo((eWeaponType)weaponType);
 	if(weaponInfo->m_nModelId <= 0) {

@@ -485,11 +485,29 @@ SetupFont(float scale)
 }
 
 static void
+RoundShape(float l, float t, float r, float b, const CRGBA &colour)
+{
+    static const float inset[5] = { 5.0f, 3.0f, 2.0f, 1.0f, 1.0f };
+    for(int i = 0; i < 5; i++){
+        CSprite2d::DrawRect(CRect(l + inset[i], t + i, r - inset[i], t + i + 1), colour);
+        CSprite2d::DrawRect(CRect(l + inset[i], b - i - 1, r - inset[i], b - i), colour);
+    }
+    CSprite2d::DrawRect(CRect(l, t + 5.0f, r, b - 5.0f), colour);
+}
+
+void
+RoundBox(float l, float t, float r, float b, const CRGBA &fill, const CRGBA &edge)
+{
+    RoundShape(l, t, r, b, edge);
+    RoundShape(l + 2.0f, t + 2.0f, r - 2.0f, b - 2.0f, fill);
+}
+
+static void
 DrawButton(const Box &b, const char *text, bool pressed)
 {
 	const CRect r(b.left, b.top, b.right, b.bottom);
-	CSprite2d::DrawRect(r, pressed ? CRGBA(255, 105, 190, 230) : CRGBA(8, 10, 16, 200));
-	CSprite2d::DrawRect(CRect(r.left, r.bottom - 2.0f, r.right, r.bottom), CRGBA(255, 105, 190, 230));
+	RoundBox(r.left, r.top, r.right, r.bottom,
+        pressed ? CRGBA(255, 105, 190, 255) : CRGBA(8, 10, 16, 255), CRGBA(255, 105, 190, 255));
 	wchar wtext[16];
 	AsciiToUnicode(text, wtext);
 	CFont::PrintString((r.left + r.right) * 0.5f, r.top + (r.bottom - r.top) * 0.5f - 7.0f, wtext);
@@ -709,13 +727,13 @@ DrawHud(void)
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 
 	// Panels and buttons.
-	CSprite2d::DrawRect(CRect(220.0f, 2.0f, 318.0f, 60.0f), panel);
-	CSprite2d::DrawRect(CRect(0.0f, 214.0f, 256.0f, 240.0f), panel);
+	RoundBox(220.0f, 2.0f, 318.0f, 60.0f, CRGBA(8, 10, 16, 255), pink);
+	RoundBox(62.0f, 215.0f, 256.0f, 239.0f, CRGBA(8, 10, 16, 255), pink);
 	SetupFont(0.42f);
 	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "MAP*" : "MAP", sHudPressed == HUD_MAP);
 	DrawButton(kHudButtons[HUD_ZOOM_IN], "+", sHudPressed == HUD_ZOOM_IN);
 	DrawButton(kHudButtons[HUD_ZOOM_OUT], "-", sHudPressed == HUD_ZOOM_OUT);
-	CSprite2d::DrawRect(CRect(4.0f, 4.0f, 26.0f, 26.0f), panel);
+	RoundBox(4.0f, 4.0f, 26.0f, 26.0f, CRGBA(8, 10, 16, 255), pink);
 	HudText(15.0f, 7.0f, 0.52f, FONT_STANDARD, white, "N");
 
 	char ascii[40];
