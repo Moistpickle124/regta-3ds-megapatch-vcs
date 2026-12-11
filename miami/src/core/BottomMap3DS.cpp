@@ -710,11 +710,7 @@ DrawHud(void)
 
 	// Panels and buttons.
 	CSprite2d::DrawRect(CRect(220.0f, 2.0f, 318.0f, 60.0f), panel);
-	CSprite2d::DrawRect(CRect(0.0f, 214.0f, 320.0f, 240.0f), panel);
-	const Box &w = kHudButtons[HUD_WEAPON];
-	CSprite2d::DrawRect(CRect(w.left, w.top, w.right, w.bottom), pink);
-	CSprite2d::DrawRect(CRect(w.left + 2.0f, w.top + 2.0f, w.right - 2.0f, w.bottom - 2.0f),
-		CRGBA(8, 10, 16, 255));
+	CSprite2d::DrawRect(CRect(0.0f, 214.0f, 256.0f, 240.0f), panel);
 	SetupFont(0.42f);
 	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "MAP*" : "MAP", sHudPressed == HUD_MAP);
 	DrawButton(kHudButtons[HUD_ZOOM_IN], "+", sHudPressed == HUD_ZOOM_IN);
