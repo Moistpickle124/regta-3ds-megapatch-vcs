@@ -236,6 +236,22 @@ Text(float x, float y, const char *text, const CRGBA &c)
 	CFont::PrintString(x, y, wtext);
 }
 
+/* Prints a line shrunk just enough to stay within maxWidth pixels. */
+static void
+FitText(float x, float y, const char *text, float scaleX, float scaleY, float maxWidth, const CRGBA &c)
+{
+	wchar wtext[32];
+	AsciiToUnicode(text, wtext);
+	CFont::SetScale(scaleX, scaleY);
+	const float width = CFont::GetStringWidth(wtext, true);
+	if(width > maxWidth && width > 0.0f){
+		const float shrink = maxWidth / width;
+		CFont::SetScale(scaleX * shrink, scaleY * Max(shrink, 0.8f));
+	}
+	CFont::SetColor(c);
+	CFont::PrintString(x, y, wtext);
+}
+
 static void
 DrawBox(const Box &b, const char *text, bool lit, const CRGBA &ink)
 {
@@ -363,17 +379,18 @@ DrawDeck(uint32 current)
 	Fill(59.0f, 13.0f, 261.0f, 87.0f, CRGBA(20, 22, 40, 255));
 	DrawCassette(StationName(current));
 
-	CFont::SetScale(0.32f, 0.52f);
-	Text(210.0f, 17.0f, StationName(current), CRGBA(255, 255, 255, 255));
-	CFont::SetScale(0.24f, 0.42f);
-	Text(204.0f, 31.0f, "VICE CITY RADIO", CRGBA(190, 195, 220, 255));
+	/* The screen between the cassette (ends x173) and the window edge
+	 * (x261): both lines are shrunk to fit, the second one leaving room
+	 * for the music note on its right. */
+	FitText(217.0f, 17.0f, StationName(current), 0.32f, 0.52f, 80.0f, CRGBA(255, 255, 255, 255));
+	FitText(206.0f, 31.0f, "VICE CITY RADIO", 0.24f, 0.42f, 58.0f, CRGBA(190, 195, 220, 255));
 	CFont::SetScale(0.40f, 0.60f);
-	DrawNote(242.0f, 29.0f);
+	DrawNote(244.0f, 29.0f);
 
 	/* Decorative equaliser: it does not follow the music. */
 	const float time = CTimer::GetTimeInMilliseconds() * 0.006f;
 	for(int i = 0; i < 13; i++){
-		const float height = on ? 6.0f + 28.0f * Abs(Sin(time * (1.0f + (i % 4) * 0.23f) + i * 1.7f)) : 3.0f;
+		const float height = on ? 6.0f + 22.0f * Abs(Sin(time * (1.0f + (i % 4) * 0.23f) + i * 1.7f)) : 3.0f;
 		const float x = 177.0f + i * 6.3f;
 		for(float y = 0.0f; y < height; y += 4.0f)
 			Fill(x, 80.0f - y, x + 5.0f, 83.0f - y,
@@ -416,10 +433,6 @@ Draw(void)
 			CRGBA(kButtons[i].r, kButtons[i].g, kButtons[i].b, 255));
 		if(arrow)
 			DrawArrows(box, i == ID_NEXT ? 1 : -1);
-		/* These two logos have dark lettering: give them a light backing. */
-		if(logo && (kButtons[i].station == EMOTION || kButtons[i].station == RADIO_ESPANTOSO))
-			Fill(box.left + 4.0f, box.top + 4.0f, box.right - 4.0f, box.bottom - 4.0f,
-				CRGBA(225, 215, 235, 255));
 		if(logo){
 			const float x = (box.left + box.right) * 0.5f;
 			sLogos[i].Draw(CRect(x - 24.0f, box.top + 2.0f, x + 24.0f, box.bottom - 2.0f),
