@@ -19,5 +19,9 @@ namespace BottomMap3DS
 	void DrawFullMap(void);
 	void DrawRouteOnRadar(void);
 	void DrawMapButton(void);
+	/* Always-on lower screen: follow map plus status HUD. */
+	void DrawHud(void);
+	/* True for the one frame after the weapon box is tapped. */
+	bool CycleWeaponTapped(void);
 	void Close(void);
 }

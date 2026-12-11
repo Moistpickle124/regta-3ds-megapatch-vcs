@@ -3170,6 +3170,10 @@ bool CPad::CycleWeaponRightJustDown(void)
 {
 	if ( ArePlayerControlsDisabled() )
 		return false;
+#if defined(_3DS) && defined(ENABLE_3DS_BOTTOM_RADAR) && defined(MAP_ENHANCEMENTS)
+	if ( BottomMap3DS::CycleWeaponTapped() )
+		return true;
+#endif
 
 	return !!(NewState.RightShoulder2 && !OldState.RightShoulder2);
 }

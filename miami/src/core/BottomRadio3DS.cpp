@@ -31,8 +31,8 @@ enum {
 	NUM_BUTTONS, ID_OPEN = NUM_BUTTONS, ID_VOLUME, ID_NONE = -1
 };
 
-/* Bottom-left, below the camera touch pad (which ends at y 222). */
-static const Box kOpenButton = { 4.0f, 222.0f, 64.0f, 239.0f };
+/* Left side, just above the HUD bar. */
+static const Box kOpenButton = { 4.0f, 193.0f, 64.0f, 211.0f };
 
 /* Station values 0..8 are the nine music/talk stations. */
 static const struct { const char *name; uint32 station; Box box; uint8 r, g, b; } kButtons[NUM_BUTTONS] = {

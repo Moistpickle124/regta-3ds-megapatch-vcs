@@ -613,6 +613,33 @@ RenderBottomRadar(void)
 		return;
 	}
 #endif
+#if defined(MAP_ENHANCEMENTS)
+	BottomMap3DS::DrawHud();
+	CRadar::m_bDrawingBottomScreen = false;
+	CWeapon *weapon = player->GetWeapon();
+	const CRect iconRect(261.0f, 179.0f, 315.0f, 233.0f);
+	int weaponType = weapon->m_eWeaponType;
+	CWeaponInfo *weaponInfo = CWeaponInfo::GetWeaponInfo((eWeaponType)weaponType);
+	if(weaponInfo->m_nModelId <= 0) {
+		if(weaponType >= 0 && weaponType < NUM_HUD_SPRITES)
+			CHud::Sprites[weaponType].Draw(iconRect,
+				CRGBA(255, 255, 255, 255));
+	} else {
+		CBaseModelInfo *weaponModel = CModelInfo::GetModelInfo(weaponInfo->m_nModelId);
+		if(weaponModel) {
+			RwTexDictionary *weaponTxd = CTxdStore::GetSlot(weaponModel->GetTxdSlot())->texDict;
+			RwTexture *weaponIcon = weaponTxd ?
+				RwTexDictionaryFindNamedTexture(weaponTxd, weaponModel->GetModelName()) : nil;
+			if(weaponIcon) {
+				static CSprite2d icon;
+				icon.m_pTexture = weaponIcon;
+				icon.Draw(iconRect, CRGBA(255, 255, 255, 255));
+				icon.m_pTexture = nil;
+			}
+		}
+	}
+	BottomRadio3DS::DrawButton();
+#else
 	if(FrontEndMenuManager.m_PrefsRadarMode != 2) {
 		CRadar::DrawMap();
 #ifdef MAP_ENHANCEMENTS
@@ -655,6 +682,8 @@ RenderBottomRadar(void)
 #ifdef MAP_ENHANCEMENTS
 	BottomMap3DS::DrawMapButton();
 	BottomRadio3DS::DrawButton();
+#endif
+
 #endif
 
 	if(CPad::Is3DSTouchOverlayVisible()) {
