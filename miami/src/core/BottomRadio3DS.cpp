@@ -249,46 +249,136 @@ DrawBox(const Box &b, const char *text, bool lit, const CRGBA &ink)
 static void
 DrawSpeaker(float x)
 {
-	Fill(x - 14.0f, 9.0f, x + 14.0f, 18.0f, CRGBA(60, 40, 55, 255));
-	Fill(x - 11.0f, 12.0f, x + 11.0f, 15.0f, CRGBA(190, 190, 200, 255));
-	Disc(x, 55.0f, 24.0f, CRGBA(60, 20, 55, 255));
-	Disc(x, 55.0f, 19.0f, CRGBA(25, 22, 32, 255));
-	Disc(x, 55.0f, 8.0f, CRGBA(110, 110, 125, 255));
+	/* Tweeter slot above a ringed woofer. */
+	Fill(x - 17.0f, 11.0f, x + 17.0f, 22.0f, CRGBA(40, 24, 40, 255));
+	Fill(x - 15.0f, 13.0f, x + 15.0f, 20.0f, CRGBA(190, 190, 202, 255));
+	Fill(x - 12.0f, 15.0f, x + 12.0f, 18.0f, CRGBA(55, 50, 65, 255));
+	const float y = 59.0f;
+	Disc(x, y, 26.0f, CRGBA(95, 30, 80, 255));
+	Disc(x, y, 24.0f, CRGBA(200, 200, 212, 255));
+	Disc(x, y, 22.0f, CRGBA(28, 26, 36, 255));
+	Disc(x, y, 18.0f, CRGBA(75, 72, 86, 255));
+	Disc(x, y, 16.0f, CRGBA(36, 34, 46, 255));
+	Disc(x, y, 10.0f, CRGBA(20, 18, 26, 255));
+	Disc(x, y, 7.0f, CRGBA(95, 95, 112, 255));
+	Disc(x - 2.0f, y - 2.0f, 3.0f, CRGBA(215, 215, 228, 255));
+}
+
+static void
+DrawReel(float x, float y)
+{
+	const CRGBA dark(30, 28, 40, 255);
+	Disc(x, y, 9.0f, CRGBA(228, 228, 232, 255));
+	Disc(x, y, 5.0f, dark);
+	/* Four hub teeth. */
+	Fill(x - 1.0f, y - 5.0f, x + 1.0f, y - 2.0f, CRGBA(228, 228, 232, 255));
+	Fill(x - 1.0f, y + 2.0f, x + 1.0f, y + 5.0f, CRGBA(228, 228, 232, 255));
+	Fill(x - 5.0f, y - 1.0f, x - 2.0f, y + 1.0f, CRGBA(228, 228, 232, 255));
+	Fill(x + 2.0f, y - 1.0f, x + 5.0f, y + 1.0f, CRGBA(228, 228, 232, 255));
+}
+
+static void
+DrawCassette(const char *station)
+{
+	/* Shell and corner screws. */
+	Fill(61.0f, 15.0f, 173.0f, 85.0f, CRGBA(205, 205, 215, 255));
+	Fill(63.0f, 17.0f, 171.0f, 83.0f, CRGBA(95, 95, 110, 255));
+	for(int i = 0; i < 4; i++)
+		Disc((i & 1) ? 167.0f : 67.0f, (i & 2) ? 79.0f : 21.0f, 2.0f, CRGBA(210, 210, 220, 255));
+	/* Paper label with its stripes. */
+	Fill(71.0f, 19.0f, 163.0f, 66.0f, CRGBA(240, 232, 220, 255));
+	Fill(71.0f, 33.0f, 163.0f, 37.0f, CRGBA(235, 80, 165, 255));
+	Fill(71.0f, 39.0f, 163.0f, 41.0f, CRGBA(245, 150, 200, 255));
+	Fill(71.0f, 61.0f, 163.0f, 64.0f, CRGBA(235, 80, 165, 255));
+	/* Reel window with tape between the spools. */
+	Fill(80.0f, 43.0f, 154.0f, 60.0f, CRGBA(55, 52, 68, 255));
+	Fill(106.0f, 46.0f, 128.0f, 57.0f, CRGBA(150, 175, 190, 255));
+	Fill(106.0f, 52.0f, 128.0f, 57.0f, CRGBA(70, 40, 32, 255));
+	DrawReel(94.0f, 51.5f);
+	DrawReel(140.0f, 51.5f);
+	/* Raised lip along the bottom, with the head openings. */
+	for(int i = 0; i < 13; i++)
+		Fill(86.0f - i * 0.5f, 70.0f + i, 148.0f + i * 0.5f, 71.0f + i, CRGBA(135, 135, 150, 255));
+	Disc(94.0f, 77.0f, 3.0f, CRGBA(35, 32, 45, 255));
+	Disc(140.0f, 77.0f, 3.0f, CRGBA(35, 32, 45, 255));
+	Fill(108.0f, 74.0f, 126.0f, 79.0f, CRGBA(35, 32, 45, 255));
+
+	CFont::SetDropShadowPosition(0);
+	CFont::SetScale(0.24f, 0.42f);
+	const CRGBA ink(70, 20, 60, 255);
+	Text(117.0f, 20.0f, "VICE CITY MIXTAPE", ink);
+	Text(117.0f, 27.0f, station, ink);
+	CFont::SetScale(0.40f, 0.60f);
+	CFont::SetDropShadowPosition(1);
+}
+
+static void
+DrawNote(float x, float y)
+{
+	const CRGBA pink(255, 105, 190, 255);
+	Disc(x, y + 14.0f, 4.0f, pink);
+	Disc(x + 10.0f, y + 12.0f, 4.0f, pink);
+	Fill(x + 2.0f, y + 1.0f, x + 4.0f, y + 14.0f, pink);
+	Fill(x + 12.0f, y - 1.0f, x + 14.0f, y + 12.0f, pink);
+	for(int i = 0; i < 12; i++)
+		Fill(x + 2.0f + i, y + 1.0f - i / 6, x + 3.0f + i, y + 5.0f - i / 6, pink);
+}
+
+static const char*
+StationName(uint32 station)
+{
+	for(int i = 0; i < NUM_STATIONS; i++)
+		if(kButtons[i].station == station)
+			return kButtons[i].name;
+	return "RADIO OFF";
+}
+
+static void
+DrawArrows(const Box &box, int dir)
+{
+	/* The game font has no usable < >, so draw two triangles. */
+	const float cx = (box.left + box.right) * 0.5f;
+	const float cy = (box.top + box.bottom) * 0.5f;
+	for(int n = 0; n < 2; n++)
+		for(int i = 0; i < 8; i++){
+			const float x = cx + (n * 10 - 9 + i) * (float)dir;
+			const float half = 8.0f - i;
+			Fill(dir > 0 ? x : x - 1.0f, cy - half, dir > 0 ? x + 1.0f : x, cy + half,
+				CRGBA(255, 255, 255, 255));
+		}
 }
 
 static void
 DrawDeck(uint32 current)
 {
 	const bool on = current < NUM_STATIONS;
-	Fill(4.0f, 4.0f, 316.0f, 94.0f, CRGBA(235, 80, 165, 255));
-	Fill(4.0f, 4.0f, 316.0f, 7.0f, CRGBA(255, 160, 215, 255));
+	/* Pink boombox body. */
+	Fill(4.0f, 4.0f, 316.0f, 94.0f, CRGBA(150, 40, 110, 255));
+	Fill(6.0f, 6.0f, 314.0f, 92.0f, CRGBA(232, 76, 160, 255));
+	Fill(6.0f, 6.0f, 314.0f, 9.0f, CRGBA(255, 165, 218, 255));
 	DrawSpeaker(30.0f);
 	DrawSpeaker(290.0f);
-	/* Dark window holding the cassette, station name and equaliser. */
-	Fill(58.0f, 10.0f, 262.0f, 90.0f, CRGBA(130, 200, 225, 255));
-	Fill(60.0f, 12.0f, 260.0f, 88.0f, CRGBA(24, 26, 44, 255));
-	Fill(66.0f, 18.0f, 160.0f, 82.0f, CRGBA(150, 150, 165, 255));
-	Fill(72.0f, 22.0f, 154.0f, 38.0f, CRGBA(240, 232, 218, 255));
-	Fill(72.0f, 34.0f, 154.0f, 38.0f, CRGBA(235, 80, 165, 255));
-	Fill(80.0f, 45.0f, 146.0f, 68.0f, CRGBA(55, 55, 70, 255));
-	Disc(94.0f, 56.0f, 9.0f, CRGBA(225, 225, 230, 255));
-	Disc(132.0f, 56.0f, 9.0f, CRGBA(225, 225, 230, 255));
-	Disc(94.0f, 56.0f, 3.0f, CRGBA(40, 40, 52, 255));
-	Disc(132.0f, 56.0f, 3.0f, CRGBA(40, 40, 52, 255));
-	Fill(104.0f, 52.0f, 122.0f, 61.0f, CRGBA(45, 30, 30, 255));
-	Fill(84.0f, 72.0f, 142.0f, 82.0f, CRGBA(95, 95, 112, 255));
-	/* Decorative bars: they move while a station is on, not to the music. */
+	/* Framed dark window. */
+	Fill(57.0f, 11.0f, 263.0f, 89.0f, CRGBA(120, 210, 235, 255));
+	Fill(59.0f, 13.0f, 261.0f, 87.0f, CRGBA(20, 22, 40, 255));
+	DrawCassette(StationName(current));
+
+	CFont::SetScale(0.32f, 0.52f);
+	Text(210.0f, 17.0f, StationName(current), CRGBA(255, 255, 255, 255));
+	CFont::SetScale(0.24f, 0.42f);
+	Text(204.0f, 31.0f, "VICE CITY RADIO", CRGBA(190, 195, 220, 255));
+	CFont::SetScale(0.40f, 0.60f);
+	DrawNote(242.0f, 29.0f);
+
+	/* Decorative equaliser: it does not follow the music. */
 	const float time = CTimer::GetTimeInMilliseconds() * 0.006f;
-	for(int i = 0; i < 12; i++){
-		const float height = on ? 8.0f + 30.0f * Abs(Sin(time * (1.0f + (i % 4) * 0.23f) + i * 1.7f)) : 3.0f;
-		const float x = 168.0f + i * 7.4f;
-		for(float y = 0.0f; y < height; y += 5.0f)
-			Fill(x, 79.0f - y, x + 5.0f, 83.0f - y, CRGBA(80, 225, 245, 255));
+	for(int i = 0; i < 13; i++){
+		const float height = on ? 6.0f + 28.0f * Abs(Sin(time * (1.0f + (i % 4) * 0.23f) + i * 1.7f)) : 3.0f;
+		const float x = 177.0f + i * 6.3f;
+		for(float y = 0.0f; y < height; y += 4.0f)
+			Fill(x, 80.0f - y, x + 5.0f, 83.0f - y,
+				y > 20.0f ? CRGBA(255, 120, 200, 255) : CRGBA(80, 225, 245, 255));
 	}
-	CFont::SetDropShadowPosition(0);
-	Text(113.0f, 22.0f, "VICE CITY", CRGBA(120, 20, 80, 255));
-	CFont::SetDropShadowPosition(1);
-	Text(212.0f, 18.0f, on ? kButtons[current].name : "RADIO OFF", CRGBA(255, 255, 255, 255));
 }
 
 static void
@@ -321,8 +411,15 @@ Draw(void)
 		const Box &box = kButtons[i].box;
 		const bool tuned = (i < NUM_STATIONS || i == ID_OFF) && kButtons[i].station == current;
 		const bool logo = i < NUM_STATIONS && sLogosLoaded && sLogos[i].m_pTexture;
-		DrawBox(box, logo ? "" : kButtons[i].name, tuned || i == sPressed,
+		const bool arrow = i == ID_PREV || i == ID_NEXT;
+		DrawBox(box, logo || arrow ? "" : kButtons[i].name, tuned || i == sPressed,
 			CRGBA(kButtons[i].r, kButtons[i].g, kButtons[i].b, 255));
+		if(arrow)
+			DrawArrows(box, i == ID_NEXT ? 1 : -1);
+		/* These two logos have dark lettering: give them a light backing. */
+		if(logo && (kButtons[i].station == EMOTION || kButtons[i].station == RADIO_ESPANTOSO))
+			Fill(box.left + 4.0f, box.top + 4.0f, box.right - 4.0f, box.bottom - 4.0f,
+				CRGBA(225, 215, 235, 255));
 		if(logo){
 			const float x = (box.left + box.right) * 0.5f;
 			sLogos[i].Draw(CRect(x - 24.0f, box.top + 2.0f, x + 24.0f, box.bottom - 2.0f),
