@@ -43,7 +43,8 @@ done
 # Use the finished artwork and encoded sound unchanged. No scene export or
 # audio conversion is needed when packaging a new executable.
 for game in re3 revc relcs; do
-  "$bannertool" makebanner -ci "$assets/$game.cgfx" \
+  if [ "$game" = revc ]; then banner=(-i "$assets/revc-banner-256x128.png"); else banner=(-ci "$assets/$game.cgfx"); fi
+  "$bannertool" makebanner "${banner[@]}" \
     -ca "$assets/$game.bcwav" -o "$output/$game.bnr"
 done
 
