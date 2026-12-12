@@ -561,7 +561,7 @@ void CRadar::DrawBlips()
 			else
 				angle = FindPlayerHeading() - (PI + TheCamera.GetForward().Heading());
 
-			DrawRotatingRadarSprite(&CentreSprite, out.x, out.y, angle, 255);
+			// DrawRotatingRadarSprite(&CentreSprite, out.x, out.y, angle, 255); // hidden
 
 			CVector2D vec2d;
 			vec2d.x = vec2DRadarOrigin.x;
