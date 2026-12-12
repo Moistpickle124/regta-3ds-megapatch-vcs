@@ -103,11 +103,13 @@ static bool g3DSPhoneLConsumed;
 static e3DSTouchZone
 Get3DSTouchZone(const touchPosition &touch)
 {
-	if(touch.px >= 23 && touch.px < 148 && touch.py >= 26 && touch.py < 105)
+	float tx = 160.0f + ((float)touch.px - 160.0f) / 0.65f;
+	float ty = 120.0f + ((float)touch.py - 120.0f) / 0.65f;
+	if(tx >= 23 && tx < 148 && ty >= 26 && ty < 105)
 		return TOUCH_ZONE_L3;
-	if(touch.px >= 173 && touch.px < 299 && touch.py >= 26 && touch.py < 105)
+	if(tx >= 173 && tx < 299 && ty >= 26 && ty < 105)
 		return TOUCH_ZONE_R3;
-	if(touch.px >= 28 && touch.px < 293 && touch.py >= 119 && touch.py < 222)
+	if(tx >= 28 && tx < 293 && ty >= 119 && ty < 222)
 		return TOUCH_ZONE_CAMERA;
 	return TOUCH_ZONE_NONE;
 }
@@ -1082,7 +1084,7 @@ void CPad::UpdateMouse()
 				PCTempMouseControllerState.y = -dy;
 			}
 		}
-	}else if(g3DSTouchOverlayVisible && now - g3DSTouchLastActivityMs >= 5000) {
+	}else if(g3DSTouchOverlayVisible && now - g3DSTouchLastActivityMs >= 1500) {
 		g3DSTouchOverlayVisible = false;
 		g3DSTouchOverlayArmed = false;
 		g3DSTouchActiveZone = TOUCH_ZONE_NONE;

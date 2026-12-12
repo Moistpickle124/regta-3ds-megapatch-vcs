@@ -671,9 +671,9 @@ RenderBottomRadar(void)
 				overlay.m_pTexture = BottomTouchOverlayTextures[i];
 				float maxU = (float)part.width / part.textureWidth;
 				float maxV = (float)part.height / part.textureHeight;
-				overlay.Draw(CRect((float)part.sourceX, (float)part.sourceY,
-					(float)(part.sourceX + part.width),
-					(float)(part.sourceY + part.height)),
+				overlay.Draw(CRect(160.0f + ((float)part.sourceX - 160.0f) * 0.65f, 120.0f + ((float)part.sourceY - 120.0f) * 0.65f,
+					160.0f + ((float)(part.sourceX + part.width) - 160.0f) * 0.65f,
+					120.0f + ((float)(part.sourceY + part.height) - 120.0f) * 0.65f),
 					CRGBA(255, 255, 255, 255),
 					0.0f, 0.0f, maxU, 0.0f,
 					0.0f, maxV, maxU, maxV);

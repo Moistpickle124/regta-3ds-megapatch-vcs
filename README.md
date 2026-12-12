@@ -1020,6 +1020,9 @@ also comes from that project.
 This project also builds on re3/reVC, the original community Nintendo 3DS port,
 librw, devkitPro, libctru, Citro3D, OpenAL Soft, mpg123 and their contributors.
 
+Vice City builds on reVC by aap and the re3/reVC contributors, and on the [REGTA 3DS port](https://github.com/Epic0522/REGTA-3DSPort-Complete) by Epic0522.
+The custom bottom-screen HUD (follow map, radio deck, weapon box, MAP/WEAPONS/RADIO/CHEATS/STATS tabs, touch overlay changes) is by Moistpickle124.
+
 The source is provided for educational, documentation and modding purposes.
 This project is not affiliated with Rockstar Games or Take-Two Interactive.
 The full original games are not included. The selected overrides and HOME Menu
