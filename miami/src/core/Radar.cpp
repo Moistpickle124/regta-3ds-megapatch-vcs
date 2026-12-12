@@ -671,7 +671,7 @@ void CRadar::DrawBlips()
 
 			LimitRadarPoint(in);
 			TransformRadarPointToScreenSpace(out, in);
-			DrawYouAreHereSprite(out.x, out.y);
+			// DrawYouAreHereSprite(out.x, out.y); // hidden
 		}
 	}
 }
