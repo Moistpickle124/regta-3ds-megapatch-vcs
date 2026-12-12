@@ -31,9 +31,6 @@ enum {
 	NUM_BUTTONS, ID_OPEN = NUM_BUTTONS, ID_VOLUME, ID_NONE = -1
 };
 
-/* Left side, just above the HUD bar. */
-static const Box kOpenButton = { 4.0f, 193.0f, 64.0f, 211.0f };
-
 /* Station values 0..8 are the nine music/talk stations. */
 static const struct { const char *name; uint32 station; Box box; uint8 r, g, b; } kButtons[NUM_BUTTONS] = {
 	{ "FLASH FM",  FLASH_FM,        {   6.0f,  98.0f, 106.0f, 132.0f }, 255, 170,  40 },
@@ -130,11 +127,21 @@ IsOpen(void)
 	return sOpen && CanShow();
 }
 
+bool
+Open(void)
+{
+	if(!CanShow())
+		return false;
+	sOpen = true;
+	LoadLogos();
+	return true;
+}
+
 static int
 ButtonAt(int x, int y)
 {
 	if(!sOpen)
-		return kOpenButton.Contains(x, y) ? ID_OPEN : ID_NONE;
+		return ID_NONE;	// opened from the HUD's RADIO tab
 	if(kVolume.Contains(x, y))
 		return ID_VOLUME;
 	for(int i = 0; i < NUM_BUTTONS; i++)
@@ -444,12 +451,7 @@ Draw(void)
 void
 DrawButton(void)
 {
-	if(!CanShow())
-		return;
-	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
-	SetupFont();
-	DrawBox(kOpenButton, "RADIO", sPressed == ID_OPEN, CRGBA(255, 255, 255, 255));
-	CFont::DrawFonts();
+	// The HUD's RADIO tab replaces the old RADIO button.
 }
 
 }

@@ -616,30 +616,6 @@ RenderBottomRadar(void)
 #if defined(MAP_ENHANCEMENTS)
 	BottomMap3DS::DrawHud();
 	CRadar::m_bDrawingBottomScreen = false;
-	CWeapon *weapon = player->GetWeapon();
-	const CRect iconRect(261.0f, 179.0f, 315.0f, 233.0f);
-    for(int i = 0; i < 44; i++){ const int e = i < 22 ? i : 43 - i; const float c = e == 0 ? 7 : e == 1 ? 5 : e == 2 ? 3 : e < 5 ? 2 : e < 7 ? 1 : 0; CSprite2d::DrawRect(CRect(266.0f + c, 184.0f + i, 311.0f - c, 185.0f + i), CRGBA(0, 0, 0, 255)); }
-	int weaponType = weapon->m_eWeaponType;
-	CWeaponInfo *weaponInfo = CWeaponInfo::GetWeaponInfo((eWeaponType)weaponType);
-	if(weaponInfo->m_nModelId <= 0) {
-		if(weaponType >= 0 && weaponType < NUM_HUD_SPRITES)
-			CHud::Sprites[weaponType].Draw(iconRect,
-				CRGBA(255, 255, 255, 255));
-	} else {
-		CBaseModelInfo *weaponModel = CModelInfo::GetModelInfo(weaponInfo->m_nModelId);
-		if(weaponModel) {
-			RwTexDictionary *weaponTxd = CTxdStore::GetSlot(weaponModel->GetTxdSlot())->texDict;
-			RwTexture *weaponIcon = weaponTxd ?
-				RwTexDictionaryFindNamedTexture(weaponTxd, weaponModel->GetModelName()) : nil;
-			if(weaponIcon) {
-				static CSprite2d icon;
-				icon.m_pTexture = weaponIcon;
-				icon.Draw(iconRect, CRGBA(255, 255, 255, 255));
-				icon.m_pTexture = nil;
-			}
-		}
-	}
-	BottomRadio3DS::DrawButton();
 #else
 	if(FrontEndMenuManager.m_PrefsRadarMode != 2) {
 		CRadar::DrawMap();

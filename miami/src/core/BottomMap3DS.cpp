@@ -22,6 +22,10 @@
 #include "Weapon.h"
 #include "WeaponInfo.h"
 #include "Wanted.h"
+#include "ModelInfo.h"
+#include "TxdStore.h"
+#include "BottomRadio3DS.h"
+#include "Pad.h"
 
 extern CVector2D vec2DRadarOrigin;
 
@@ -53,18 +57,37 @@ static bool sRouteToWaypoint;     // else to a mission blip
 static CRGBA sRouteColour(255, 105, 190, 230);
 static CVector sRouteGoal;        // current route target (for the status strip)
 
-/* ---- HUD screen (map closed) ---- */
-enum { HUD_NONE = -1, HUD_MAP, HUD_ZOOM_IN, HUD_ZOOM_OUT, HUD_WEAPON, NUM_HUD_BUTTONS };
-static const Box kHudButtons[NUM_HUD_BUTTONS] = {
-	{   4.0f, 217.0f,  58.0f, 238.0f },	// MAP
-	{   4.0f, 128.0f,  32.0f, 156.0f },	// +
-	{   4.0f, 162.0f,  32.0f, 190.0f },	// -
-	{ 258.0f, 176.0f, 318.0f, 236.0f },	// weapon
+/* ---- HUD screen (map closed) ----
+ * Top strip: clock, money, wanted stars.  Tab row under it.  Bottom strip:
+ * health and armour bars.  The MAP tab shows the follow map between them. */
+enum { TAB_MAP, TAB_WEAPONS, TAB_RADIO, TAB_PAGER, TAB_STATS, NUM_TABS };
+static const char *const kTabNames[NUM_TABS] = { "MAP", "WEAPONS", "RADIO", "PAGER", "STATS" };
+static const float kTopStripBottom = 20.0f;
+static const float kTabTop = 22.0f, kTabBottom = 40.0f;
+static const float kBottomStripTop = 216.0f;
+
+/* Weapon wheel (WEAPONS tab): one wedge per weapon slot, fist at the top. */
+static const float kWheelX = 96.0f, kWheelY = 130.0f, kWheelOuter = 80.0f, kWheelInner = 30.0f;
+
+enum { HUD_NONE = -1, HUD_MAP, HUD_ZOOM_IN, HUD_ZOOM_OUT, HUD_WEAPON,
+       HUD_TAB0, HUD_WHEEL0 = HUD_TAB0 + NUM_TABS,
+       NUM_HUD_BUTTONS = HUD_WHEEL0 + TOTAL_WEAPON_SLOTS };
+static const Box kHudButtons[HUD_WHEEL0] = {
+	{   4.0f, 190.0f,  58.0f, 212.0f },	// MAP (full map)
+	{   4.0f,  46.0f,  32.0f,  74.0f },	// +
+	{   4.0f,  80.0f,  32.0f, 108.0f },	// -
+	{ 256.0f, 152.0f, 316.0f, 212.0f },	// weapon
+	{   2.0f, kTabTop,  63.0f, kTabBottom },	// tabs
+	{  65.0f, kTabTop, 126.0f, kTabBottom },
+	{ 128.0f, kTabTop, 189.0f, kTabBottom },
+	{ 191.0f, kTabTop, 252.0f, kTabBottom },
+	{ 254.0f, kTabTop, 318.0f, kTabBottom },
 };
 static int sHudPressed = HUD_NONE;
 static int sHudX, sHudY;
 static float sHudRange = 220.0f;
 static bool sCycleWeapon;
+static int sTab = TAB_MAP;
 
 static State &
 Map(void)
@@ -241,13 +264,65 @@ HandleTap(float sx, float sy)
 	ShowAsciiLabel("Waypoint", DistanceFromPlayer(CVector2D(wx, wy)));
 }
 
+/* The wheel wedge under a touch, or -1. */
+static int
+WheelSlotAt(int x, int y)
+{
+	const float dx = x - kWheelX, dy = y - kWheelY;
+	const float r2 = dx * dx + dy * dy;
+	if(r2 < kWheelInner * kWheelInner || r2 > (kWheelOuter + 4.0f) * (kWheelOuter + 4.0f))
+		return -1;
+	float deg = atan2f(dy, dx) * (180.0f / PI) + 90.0f + 18.0f;	// wedge 0 spans the top
+	while(deg < 0.0f) deg += 360.0f;
+	while(deg >= 360.0f) deg -= 360.0f;
+	const int slot = (int)(deg / 36.0f);
+	return slot < TOTAL_WEAPON_SLOTS ? slot : -1;
+}
+
 static int
 HudButtonAt(int x, int y)
 {
-	for(int i = 0; i < NUM_HUD_BUTTONS; i++)
+	for(int i = 0; i < HUD_WHEEL0; i++){
+		// Map controls only exist on the MAP tab.
+		if(i < HUD_TAB0 && sTab != TAB_MAP)
+			continue;
 		if(kHudButtons[i].Contains(x, y))
 			return i;
+	}
+	if(sTab == TAB_WEAPONS){
+		const int slot = WheelSlotAt(x, y);
+		if(slot >= 0)
+			return HUD_WHEEL0 + slot;
+	}
 	return HUD_NONE;
+}
+
+/* Equip a weapon slot the way the shoulder button does: the game's own
+ * switch code does the work next frame, so tell it only what it would accept. */
+static void
+SelectWeaponSlot(int slot)
+{
+	CPlayerPed *player = FindPlayerPed();
+	if(player == nil || slot < 0 || slot >= TOTAL_WEAPON_SLOTS)
+		return;
+	if(player->m_pPointGunAt || player->m_attachedTo || CPlayerPed::bDontAllowWeaponChange ||
+	   player->GetWeapon()->m_eWeaponType == WEAPONTYPE_DETONATOR ||
+	   CPad::GetPad(0)->ArePlayerControlsDisabled())
+		return;
+	if(slot != WEAPONSLOT_UNARMED &&
+	   !(player->HasWeaponSlot(slot) && player->GetWeapon(slot).HasWeaponAmmoToBeUsed()))
+		return;
+	player->m_nSelectedWepSlot = slot;
+}
+
+static void
+SelectTab(int tab)
+{
+	// RADIO opens the radio deck when there is music to tune (in a vehicle);
+	// on foot the tab says why it is empty.
+	if(tab == TAB_RADIO && BottomRadio3DS::Open())
+		return;
+	sTab = tab;
 }
 
 static bool
@@ -277,6 +352,10 @@ HandleHudTouch(u32 held, u32 down, u32 up)
 				sHudRange = Min(sHudRange / 0.75f, 350.0f);
 			else if(sHudPressed == HUD_WEAPON)
 				sCycleWeapon = true;
+			else if(sHudPressed >= HUD_WHEEL0)
+				SelectWeaponSlot(sHudPressed - HUD_WHEEL0);
+			else if(sHudPressed >= HUD_TAB0)
+				SelectTab(sHudPressed - HUD_TAB0);
 			else{
 				State &m = Map();
 				const CVector p = FindPlayerCoors();
@@ -687,17 +766,57 @@ static const char *kWeaponNames[] = {
 	"HELI CANNON", "CAMERA",
 };
 
-void
-DrawHud(void)
+static const CRGBA kPink(255, 105, 190, 255), kCyan(80, 225, 245, 255);
+static const CRGBA kPanel(8, 10, 16, 235), kWhite(255, 255, 255, 255);
+
+/* A weapon's own icon: the HUD sprite for fists and the like, the weapon
+ * model's icon texture otherwise.  Nothing is drawn when it is not loaded. */
+static void
+DrawWeaponTypeIcon(int weaponType, const CRect &rect, const CRGBA &colour)
 {
-	if(!CanShow())
+	CWeaponInfo *weaponInfo = CWeaponInfo::GetWeaponInfo((eWeaponType)weaponType);
+	if(weaponInfo->m_nModelId <= 0){
+		if(weaponType >= 0 && weaponType < NUM_HUD_SPRITES)
+			CHud::Sprites[weaponType].Draw(rect, colour);
 		return;
-	CPlayerPed *player = FindPlayerPed();
-	const CVector pos = FindPlayerCoors();
-	const CRGBA pink(255, 105, 190, 230), panel(8, 10, 16, 190), white(255, 255, 255, 255);
+	}
+	CBaseModelInfo *weaponModel = CModelInfo::GetModelInfo(weaponInfo->m_nModelId);
+	if(weaponModel == nil)
+		return;
+	RwTexDictionary *weaponTxd = CTxdStore::GetSlot(weaponModel->GetTxdSlot())->texDict;
+	RwTexture *weaponIcon = weaponTxd ?
+		RwTexDictionaryFindNamedTexture(weaponTxd, weaponModel->GetModelName()) : nil;
+	if(weaponIcon){
+		static CSprite2d icon;
+		icon.m_pTexture = weaponIcon;
+		icon.Draw(rect, colour);
+		icon.m_pTexture = nil;
+	}
+}
 
-	CSprite2d::DrawRect(CRect(0.0f, 0.0f, 320.0f, 240.0f), CRGBA(103, 164, 218, 255));
+/* The equipped weapon's icon in a dark rounded box with a pink edge (MAP
+ * tab), so the icon's white parts stay visible against the white map. */
+static void
+DrawWeaponIcon(const Box &b)
+{
+	RoundBox(b.left, b.top, b.right, b.bottom, CRGBA(8, 10, 16, 255), kPink);
+	DrawWeaponTypeIcon(FindPlayerPed()->GetWeapon()->m_eWeaponType,
+		CRect(b.left + 6.0f, b.top + 6.0f, b.right - 6.0f, b.bottom - 6.0f), kWhite);
+}
 
+/* A bar with a dark track, filled to value/max. */
+static void
+DrawBar(float l, float t, float r, float b, float value, float max, const CRGBA &colour)
+{
+	const float f = max > 0.0f ? clamp(value / max, 0.0f, 1.0f) : 0.0f;
+	RoundBox(l, t, r, b, CRGBA(30, 24, 46, 255), colour);
+	if(f > 0.0f)
+		CSprite2d::DrawRect(CRect(l + 3.0f, t + 3.0f, l + 3.0f + (r - l - 6.0f) * f, b - 3.0f), colour);
+}
+
+static void
+DrawFollowMap(const CVector &pos)
+{
 	// North-up map that follows the player.
 	const bool oldMenuMap = FrontEndMenuManager.m_bMenuMapActive;
 	FrontEndMenuManager.m_bMenuMapActive = true;
@@ -707,6 +826,11 @@ DrawHud(void)
 	CRadar::m_radarRange = sHudRange;
 	CRadar::StreamRadarSections(pos);	// also frees far tiles
 	CRadar::DrawBottomTouchMapTiles();
+    // Purple night tint: over the tiles, under the route and blips.
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+    CSprite2d::DrawRect(CRect(0.0f, 0.0f, 320.0f, 240.0f), CRGBA(50, 10, 105, 140));
 	DrawRoute(2.0f);
 	for(int i = 0; i < NUM_MAP_LEGENDS; i++)
 		CRadar::MapLegendList[i] = RADAR_SPRITE_NONE;
@@ -721,50 +845,202 @@ DrawHud(void)
 	}
 	CRadar::m_bBottomTouchMap = false;
 	FrontEndMenuManager.m_bMenuMapActive = oldMenuMap;
+}
+
+static void
+DrawMapTab(CPlayerPed *player)
+{
+	SetupFont(0.42f);
+	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "MAP*" : "MAP", sHudPressed == HUD_MAP);
+	DrawButton(kHudButtons[HUD_ZOOM_IN], "+", sHudPressed == HUD_ZOOM_IN);
+	DrawButton(kHudButtons[HUD_ZOOM_OUT], "-", sHudPressed == HUD_ZOOM_OUT);
+	RoundBox(292.0f, 44.0f, 316.0f, 68.0f, CRGBA(8, 10, 16, 255), kPink);
+	HudText(304.0f, 47.0f, 0.50f, FONT_STANDARD, kWhite, "N");
+    // Area name under the tabs.
+    if(CHud::m_pZoneName){
+        RoundBox(70.0f, 44.0f, 250.0f, 62.0f, kPanel, kCyan);
+        SetupFont(0.34f);
+        CFont::SetColor(kCyan);
+        CFont::PrintString(160.0f, 48.0f, CHud::m_pZoneName);
+    }
+	CFont::DrawFonts();
+
+	DrawWeaponIcon(kHudButtons[HUD_WEAPON]);
+
+	CWeapon *weapon = player->GetWeapon();
+	const int type = weapon->m_eWeaponType;
+	const char *name = type >= 0 && type < (int)ARRAY_SIZE(kWeaponNames) ? kWeaponNames[type] : "";
+	// Name and ammo on a dark plate above the weapon box.
+    const bool hasAmmo = CWeaponInfo::GetWeaponInfo(weapon->m_eWeaponType)->m_nWeaponSlot > 1 &&
+        weapon->m_eWeaponType != WEAPONTYPE_DETONATOR;
+    RoundBox(206.0f, hasAmmo ? 122.0f : 134.0f, 316.0f, 150.0f, kPanel, kPink);
+    HudText(261.0f, hasAmmo ? 125.0f : 137.0f, 0.34f, FONT_STANDARD, kWhite, name);
+    if(hasAmmo){
+        char ascii[24];
+        sprintf(ascii, "%d / %d", weapon->m_nAmmoInClip,
+            weapon->m_nAmmoTotal - weapon->m_nAmmoInClip);
+        HudText(261.0f, 137.0f, 0.34f, FONT_STANDARD, kPink, ascii);
+    }
+    CFont::DrawFonts();
+}
+
+/* A point on the wheel at a radius and angle (degrees, 0 = right, clockwise). */
+static void
+WheelPoint(float r, float deg, float &x, float &y)
+{
+	const float a = deg * (PI / 180.0f);
+	x = kWheelX + r * cosf(a);
+	y = kWheelY + r * sinf(a);
+}
+
+/* An annular wedge as one quad. */
+static void
+WheelWedge(float rIn, float rOut, float a0, float a1, const CRGBA &colour)
+{
+	float x1, y1, x2, y2, x3, y3, x4, y4;
+	WheelPoint(rIn, a0, x1, y1);
+	WheelPoint(rOut, a0, x2, y2);
+	WheelPoint(rIn, a1, x3, y3);
+	WheelPoint(rOut, a1, x4, y4);
+	CSprite2d::Draw2DPolygon(x1, y1, x2, y2, x3, y3, x4, y4, colour);
+}
+
+static void
+DrawWeaponsTab(CPlayerPed *player)
+{
+	const int equipped = player->m_currentWeapon;
+	// Wedges first (plain polygons), then the icons on top.
+	for(int slot = 0; slot < TOTAL_WEAPON_SLOTS; slot++){
+		const bool owned = slot == WEAPONSLOT_UNARMED ||
+			(player->HasWeaponSlot(slot) && player->GetWeapon(slot).HasWeaponAmmoToBeUsed());
+		const bool pressed = sHudPressed == HUD_WHEEL0 + slot;
+		const float mid = -90.0f + 36.0f * slot;
+		const CRGBA border = owned ? kPink : CRGBA(70, 60, 100, 255);
+		CRGBA fill = owned ? CRGBA(16, 18, 34, 255) : CRGBA(12, 12, 24, 255);
+		if(slot == equipped)
+			fill = CRGBA(96, 26, 74, 255);
+		if(pressed && owned)
+			fill = kPink;
+		WheelWedge(kWheelInner, kWheelOuter, mid - 16.5f, mid + 16.5f, border);
+		WheelWedge(kWheelInner + 3.0f, kWheelOuter - 3.0f, mid - 13.0f, mid + 13.0f, fill);
+	}
+	for(int slot = 0; slot < TOTAL_WEAPON_SLOTS; slot++){
+		if(slot != WEAPONSLOT_UNARMED && !player->HasWeaponSlot(slot))
+			continue;
+		float x, y;
+		WheelPoint(55.0f, -90.0f + 36.0f * slot, x, y);
+		DrawWeaponTypeIcon(player->GetWeapon(slot).m_eWeaponType,
+			CRect(x - 14.0f, y - 14.0f, x + 14.0f, y + 14.0f), kWhite);
+	}
+
+	// Equipped weapon on the right.
+	RoundBox(190.0f, 52.0f, 316.0f, 208.0f, CRGBA(8, 10, 16, 255), kPink);
+	CWeapon *weapon = player->GetWeapon();
+	const int type = weapon->m_eWeaponType;
+	const char *name = type >= 0 && type < (int)ARRAY_SIZE(kWeaponNames) ? kWeaponNames[type] : "";
+	DrawWeaponTypeIcon(type, CRect(223.0f, 86.0f, 283.0f, 146.0f), kWhite);
+	HudText(253.0f, 60.0f, 0.34f, FONT_STANDARD, kPink, name);
+	if(CWeaponInfo::GetWeaponInfo(weapon->m_eWeaponType)->m_nWeaponSlot > 1 &&
+	   weapon->m_eWeaponType != WEAPONTYPE_DETONATOR){
+		char ascii[32];
+		sprintf(ascii, "%d / %d", weapon->m_nAmmoInClip, weapon->m_nAmmoTotal - weapon->m_nAmmoInClip);
+		HudText(253.0f, 156.0f, 0.40f, FONT_STANDARD, kWhite, ascii);
+	}
+	HudText(253.0f, 184.0f, 0.24f, FONT_STANDARD, CRGBA(160, 170, 200, 255), "TAP A SLOT TO EQUIP");
+	CFont::DrawFonts();
+}
+
+static void
+DrawComingSoon(const char *title, const char *line)
+{
+	RoundBox(20.0f, 80.0f, 300.0f, 170.0f, CRGBA(8, 10, 16, 255), kPink);
+	HudText(160.0f, 100.0f, 0.60f, FONT_HEADING, kPink, title);
+	HudText(160.0f, 135.0f, 0.36f, FONT_STANDARD, kWhite, line);
+	CFont::DrawFonts();
+}
+
+static void
+DrawTabs(void)
+{
+	for(int i = 0; i < NUM_TABS; i++){
+		const Box &b = kHudButtons[HUD_TAB0 + i];
+		const bool active = i == sTab, pressed = sHudPressed == HUD_TAB0 + i;
+		RoundBox(b.left, b.top, b.right, b.bottom,
+			active || pressed ? kPink : CRGBA(16, 18, 34, 255), active ? kPink : CRGBA(80, 225, 245, 200));
+		HudText((b.left + b.right) * 0.5f, b.top + 4.0f, 0.30f, FONT_STANDARD,
+			active ? CRGBA(20, 8, 30, 255) : kCyan, kTabNames[i]);
+	}
+	CFont::DrawFonts();
+}
+
+static void
+DrawTopStrip(CPlayerPed *player)
+{
+	CSprite2d::DrawRect(CRect(0.0f, 0.0f, 320.0f, kTopStripBottom), kPanel);
+	CSprite2d::DrawRect(CRect(0.0f, kTopStripBottom - 1.0f, 320.0f, kTopStripBottom), kPink);
+	char ascii[24];
+	sprintf(ascii, "%02d:%02d", CClock::GetHours(), CClock::GetMinutes());
+	HudText(30.0f, 2.0f, 0.44f, FONT_HEADING, kWhite, ascii);
+	sprintf(ascii, "$%08d", CWorld::Players[CWorld::PlayerInFocus].m_nVisibleMoney);
+	HudText(140.0f, 2.0f, 0.44f, FONT_HEADING, CRGBA(0, 207, 133, 255), ascii);
+	const int wanted = player->m_pWanted->GetWantedLevel();
+	for(int i = 0; i < 6; i++)
+		HudText(230.0f + 15.0f * i, 1.0f, 0.48f, FONT_STANDARD,
+			i < wanted ? kPink : CRGBA(70, 70, 90, 255), ">");
+	CFont::DrawFonts();
+}
+
+static void
+DrawBottomStrip(CPlayerPed *player)
+{
+	const CPlayerInfo &info = CWorld::Players[CWorld::PlayerInFocus];
+	CSprite2d::DrawRect(CRect(0.0f, kBottomStripTop, 320.0f, 240.0f), kPanel);
+	CSprite2d::DrawRect(CRect(0.0f, kBottomStripTop, 320.0f, kBottomStripTop + 1.0f), kPink);
+	const float t = kBottomStripTop + 5.0f, b = 236.0f;
+	char ascii[8];
+
+	HudText(12.0f, t - 1.0f, 0.46f, FONT_HEADING, kPink, "{");
+	DrawBar(24.0f, t, 118.0f, b, player->m_fHealth, Max(100.0f, (float)info.m_nMaxHealth), kPink);
+	sprintf(ascii, "%d", (int)(player->m_fHealth + 0.5f));
+	HudText(136.0f, t, 0.40f, FONT_HEADING, kWhite, ascii);
+
+	HudText(170.0f, t - 1.0f, 0.46f, FONT_HEADING, kCyan, "<");
+	DrawBar(182.0f, t, 276.0f, b, player->m_fArmour, Max(100.0f, (float)info.m_nMaxArmour), kCyan);
+	sprintf(ascii, "%d", (int)(player->m_fArmour + 0.5f));
+	HudText(296.0f, t, 0.40f, FONT_HEADING, kWhite, ascii);
+	CFont::DrawFonts();
+}
+
+void
+DrawHud(void)
+{
+	if(!CanShow())
+		return;
+	CPlayerPed *player = FindPlayerPed();
+
+	if(sTab == TAB_MAP){
+		CSprite2d::DrawRect(CRect(0.0f, 0.0f, 320.0f, 240.0f), CRGBA(103, 164, 218, 255));
+		DrawFollowMap(FindPlayerCoors());
+	}
 
 	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
 	RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
 	RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
 
-	// Panels and buttons.
-	RoundBox(220.0f, 2.0f, 318.0f, 60.0f, CRGBA(8, 10, 16, 255), pink);
-	RoundBox(62.0f, 215.0f, 256.0f, 239.0f, CRGBA(8, 10, 16, 255), pink);
-	SetupFont(0.42f);
-	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "MAP*" : "MAP", sHudPressed == HUD_MAP);
-	DrawButton(kHudButtons[HUD_ZOOM_IN], "+", sHudPressed == HUD_ZOOM_IN);
-	DrawButton(kHudButtons[HUD_ZOOM_OUT], "-", sHudPressed == HUD_ZOOM_OUT);
-	RoundBox(4.0f, 4.0f, 26.0f, 26.0f, CRGBA(8, 10, 16, 255), pink);
-	HudText(15.0f, 7.0f, 0.52f, FONT_STANDARD, white, "N");
+	if(sTab != TAB_MAP)
+		CSprite2d::DrawRect(CRect(0.0f, 0.0f, 320.0f, 240.0f), CRGBA(14, 10, 28, 255));
 
-	char ascii[40];
-	sprintf(ascii, "$%07d", CWorld::Players[CWorld::PlayerInFocus].m_nVisibleMoney);
-	HudText(269.0f, 5.0f, 0.48f, FONT_HEADING, CRGBA(0, 207, 133, 255), ascii);
-	const int wanted = player->m_pWanted->GetWantedLevel();
-	for(int i = 0; i < 6; i++)
-		HudText(232.0f + 15.0f * i, 23.0f, 0.50f, FONT_STANDARD,
-			i < wanted ? pink : CRGBA(90, 90, 100, 255), ">");
-	sprintf(ascii, "%02d:%02d", CClock::GetHours(), CClock::GetMinutes());
-	HudText(269.0f, 40.0f, 0.46f, FONT_HEADING, white, ascii);
-
-	HudText(74.0f, 219.0f, 0.46f, FONT_HEADING, CRGBA(125, 195, 255, 255), "<");
-	sprintf(ascii, "%d", (int)(player->m_fArmour + 0.5f));
-	HudText(96.0f, 219.0f, 0.46f, FONT_HEADING, white, ascii);
-	HudText(124.0f, 219.0f, 0.46f, FONT_HEADING, pink, "{");
-	sprintf(ascii, "%d", (int)(player->m_fHealth + 0.5f));
-	HudText(147.0f, 219.0f, 0.46f, FONT_HEADING, white, ascii);
-
-	CWeapon *weapon = player->GetWeapon();
-	const int type = weapon->m_eWeaponType;
-	const char *name = type >= 0 && type < (int)ARRAY_SIZE(kWeaponNames) ? kWeaponNames[type] : "";
-	HudText(210.0f, 220.0f, 0.34f, FONT_STANDARD, white, name);
-	// Slots 0 and 1 (unarmed, melee) have no meaningful ammo.
-	if(CWeaponInfo::GetWeaponInfo(weapon->m_eWeaponType)->m_nWeaponSlot > 1 &&
-	   weapon->m_eWeaponType != WEAPONTYPE_DETONATOR){
-		sprintf(ascii, "%d / %d", weapon->m_nAmmoInClip,
-			weapon->m_nAmmoTotal - weapon->m_nAmmoInClip);
-		HudText(210.0f, 202.0f, 0.38f, FONT_STANDARD, pink, ascii);
+	switch(sTab){
+	case TAB_MAP: DrawMapTab(player); break;
+	case TAB_WEAPONS: DrawWeaponsTab(player); break;
+	case TAB_RADIO: DrawComingSoon("RADIO", "Get in a vehicle to use the radio"); break;
+	case TAB_PAGER: DrawComingSoon("PAGER", "Pager messages - coming soon"); break;
+	case TAB_STATS: DrawComingSoon("STATS", "Stats and brief - coming soon"); break;
 	}
-	CFont::DrawFonts();
+
+	DrawTopStrip(player);
+	DrawTabs();
+	DrawBottomStrip(player);
 }
 
 }
