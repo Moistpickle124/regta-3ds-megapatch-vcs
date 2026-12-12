@@ -851,11 +851,9 @@ static void
 DrawMapTab(CPlayerPed *player)
 {
 	SetupFont(0.42f);
-	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "FULL*" : "FULL", sHudPressed == HUD_MAP);
+	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "MAP*" : "MAP", sHudPressed == HUD_MAP);
 	DrawButton(kHudButtons[HUD_ZOOM_IN], "+", sHudPressed == HUD_ZOOM_IN);
 	DrawButton(kHudButtons[HUD_ZOOM_OUT], "-", sHudPressed == HUD_ZOOM_OUT);
-	RoundBox(292.0f, 44.0f, 316.0f, 68.0f, CRGBA(8, 10, 16, 255), kPink);
-	HudText(304.0f, 47.0f, 0.50f, FONT_STANDARD, kWhite, "N");
     // Area name under the tabs.
     if(CHud::m_pZoneName){
         RoundBox(70.0f, 44.0f, 250.0f, 62.0f, kPanel, kCyan);
