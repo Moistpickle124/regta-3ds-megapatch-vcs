@@ -22,6 +22,7 @@
 #include "Weapon.h"
 #include "WeaponInfo.h"
 #include "Wanted.h"
+#include "ModelIndices.h"
 #include "Stats.h"
 #include "ModelInfo.h"
 #include "TxdStore.h"
@@ -29,6 +30,12 @@
 #include "Pad.h"
 
 extern CVector2D vec2DRadarOrigin;
+extern void HealthCheat();
+extern void ArmourCheat();
+extern void WeaponCheat1();
+extern void MoneyCheat();
+extern void WantedLevelDownCheat();
+extern void VehicleCheat(int model);
 
 namespace BottomMap3DS
 {
@@ -62,7 +69,7 @@ static CVector sRouteGoal;        // current route target (for the status strip)
  * Top strip: clock, money, wanted stars.  Tab row under it.  Bottom strip:
  * health and armour bars.  The MAP tab shows the follow map between them. */
 enum { TAB_MAP, TAB_WEAPONS, TAB_RADIO, TAB_PAGER, TAB_STATS, NUM_TABS };
-static const char *const kTabNames[NUM_TABS] = { "MAP", "WEAPONS", "RADIO", "PAGER", "STATS" };
+static const char *const kTabNames[NUM_TABS] = { "MAP", "WEAPONS", "RADIO", "CHEATS", "STATS" };
 static const float kTopStripBottom = 20.0f;
 static const float kTabTop = 22.0f, kTabBottom = 40.0f;
 static const float kBottomStripTop = 216.0f;
@@ -280,6 +287,37 @@ WheelSlotAt(int x, int y)
 	return slot < TOTAL_WEAPON_SLOTS ? slot : -1;
 }
 
+/* CHEATS tab: two columns of three buttons. */
+enum { NUM_CHEATS = 6, HUD_CHEAT0 = 100 };
+static const char *const kCheatNames[NUM_CHEATS] = {
+    "HEALTH", "ARMOR", "WEAPONS", "MONEY", "NO WANTED", "TANK" };
+
+static int
+CheatAt(int x, int y)
+{
+    for(int i = 0; i < NUM_CHEATS; i++){
+        const int l = 8 + 155 * (i % 2), t = 48 + 54 * (i / 2);
+        if(x >= l && x < l + 149 && y >= t && y < t + 48)
+            return i;
+    }
+    return -1;
+}
+
+static void
+RunCheat(int cheat)
+{
+    if(FindPlayerPed() == nil || CPad::GetPad(0)->ArePlayerControlsDisabled())
+        return;
+    switch(cheat){
+    case 0: HealthCheat(); break;
+    case 1: ArmourCheat(); break;
+    case 2: WeaponCheat1(); break;
+    case 3: MoneyCheat(); break;
+    case 4: WantedLevelDownCheat(); break;
+    case 5: VehicleCheat(MI_RHINO); break;
+    }
+}
+
 static int
 HudButtonAt(int x, int y)
 {
@@ -290,7 +328,9 @@ HudButtonAt(int x, int y)
 		if(kHudButtons[i].Contains(x, y))
 			return i;
 	}
-	if(sTab == TAB_WEAPONS){
+	if(sTab == TAB_PAGER && CheatAt(x, y) >= 0)
+        return HUD_CHEAT0 + CheatAt(x, y);
+    if(sTab == TAB_WEAPONS){
 		const int slot = WheelSlotAt(x, y);
 		if(slot >= 0)
 			return HUD_WHEEL0 + slot;
@@ -353,7 +393,9 @@ HandleHudTouch(u32 held, u32 down, u32 up)
 				sHudRange = Min(sHudRange / 0.75f, 350.0f);
 			else if(sHudPressed == HUD_WEAPON)
 				sCycleWeapon = true;
-			else if(sHudPressed >= HUD_WHEEL0)
+			else if(sHudPressed >= HUD_CHEAT0)
+                RunCheat(sHudPressed - HUD_CHEAT0);
+            else if(sHudPressed >= HUD_WHEEL0)
 				SelectWeaponSlot(sHudPressed - HUD_WHEEL0);
 			else if(sHudPressed >= HUD_TAB0)
 				SelectTab(sHudPressed - HUD_TAB0);
@@ -991,6 +1033,17 @@ DrawStatsTab(void)
 }
 
 static void
+DrawCheatsTab(void)
+{
+    for(int i = 0; i < NUM_CHEATS; i++){
+        const float l = 8.0f + 155.0f * (i % 2), t = 48.0f + 54.0f * (i / 2);
+        RoundBox(l, t, l + 149.0f, t + 48.0f, sHudPressed == HUD_CHEAT0 + i ? kPink : kPanel, kPink);
+        HudText(l + 74.5f, t + 17.0f, 0.46f, FONT_STANDARD, kWhite, kCheatNames[i]);
+    }
+    CFont::DrawFonts();
+}
+
+static void
 DrawTabs(void)
 {
 	for(int i = 0; i < NUM_TABS; i++){
@@ -1065,7 +1118,7 @@ DrawHud(void)
 	case TAB_MAP: DrawMapTab(player); break;
 	case TAB_WEAPONS: DrawWeaponsTab(player); break;
 	case TAB_RADIO: DrawComingSoon("RADIO", "Get in a vehicle to use the radio"); break;
-	case TAB_PAGER: DrawComingSoon("PAGER", "Pager messages - coming soon"); break;
+	case TAB_PAGER: DrawCheatsTab(); break;
 	case TAB_STATS: DrawStatsTab(); break;
 	}
 
