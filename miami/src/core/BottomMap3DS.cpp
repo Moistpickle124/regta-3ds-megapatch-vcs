@@ -22,6 +22,7 @@
 #include "Weapon.h"
 #include "WeaponInfo.h"
 #include "Wanted.h"
+#include "Stats.h"
 #include "ModelInfo.h"
 #include "TxdStore.h"
 #include "BottomRadio3DS.h"
@@ -958,6 +959,38 @@ DrawComingSoon(const char *title, const char *line)
 }
 
 static void
+DrawStatTile(int col, int row, const char *label, const char *value)
+{
+    const float l = 8.0f + 155.0f * col, t = 44.0f + 42.0f * row;
+    RoundBox(l, t, l + 149.0f, t + 40.0f, kPanel, kPink);
+    HudText(l + 74.5f, t + 6.0f, 0.28f, FONT_STANDARD, kCyan, label);
+    HudText(l + 74.5f, t + 20.0f, 0.46f, FONT_STANDARD, kWhite, value);
+}
+
+static void
+DrawStatsTab(void)
+{
+    char v[32];
+    sprintf(v, "%d%%", (int)CStats::GetPercentageProgress());
+    DrawStatTile(0, 0, "COMPLETE", v);
+    sprintf(v, "%d / %d", CStats::MissionsPassed, CStats::TotalNumberMissions);
+    DrawStatTile(1, 0, "MISSIONS", v);
+    sprintf(v, "%d", CStats::PeopleKilledByPlayer);
+    DrawStatTile(0, 1, "PEOPLE WASTED", v);
+    sprintf(v, "%d", CStats::DaysPassed);
+    DrawStatTile(1, 1, "DAYS PASSED", v);
+    sprintf(v, "%d", CStats::TimesDied);
+    DrawStatTile(0, 2, "TIMES WASTED", v);
+    sprintf(v, "%d", CStats::TimesArrested);
+    DrawStatTile(1, 2, "TIMES BUSTED", v);
+    sprintf(v, "%.1f km", CStats::DistanceTravelledOnFoot / 1000.0f);
+    DrawStatTile(0, 3, "ON FOOT", v);
+    sprintf(v, "%.1f km", CStats::DistanceTravelledByCar / 1000.0f);
+    DrawStatTile(1, 3, "BY CAR", v);
+    CFont::DrawFonts();
+}
+
+static void
 DrawTabs(void)
 {
 	for(int i = 0; i < NUM_TABS; i++){
@@ -1033,7 +1066,7 @@ DrawHud(void)
 	case TAB_WEAPONS: DrawWeaponsTab(player); break;
 	case TAB_RADIO: DrawComingSoon("RADIO", "Get in a vehicle to use the radio"); break;
 	case TAB_PAGER: DrawComingSoon("PAGER", "Pager messages - coming soon"); break;
-	case TAB_STATS: DrawComingSoon("STATS", "Stats and brief - coming soon"); break;
+	case TAB_STATS: DrawStatsTab(); break;
 	}
 
 	DrawTopStrip(player);
