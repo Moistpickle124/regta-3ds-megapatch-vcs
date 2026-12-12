@@ -389,7 +389,7 @@ DrawDeck(uint32 current)
 	 * (x261): both lines are shrunk to fit, the second one leaving room
 	 * for the music note on its right. */
 	FitText(217.0f, 17.0f, StationName(current), 0.32f, 0.52f, 80.0f, CRGBA(255, 255, 255, 255));
-	FitText(206.0f, 31.0f, "VICE CITY RADIO", 0.24f, 0.42f, 58.0f, CRGBA(190, 195, 220, 255));
+	FitText(206.0f, 31.0f, on ? "NOW PLAYING" : "VICE CITY RADIO", 0.24f, 0.42f, 58.0f, CRGBA(190, 195, 220, 255));
 	CFont::SetScale(0.40f, 0.60f);
 	DrawNote(244.0f, 29.0f);
 
