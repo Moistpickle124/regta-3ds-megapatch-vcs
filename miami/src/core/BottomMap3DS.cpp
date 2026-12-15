@@ -24,6 +24,7 @@
 #include "Wanted.h"
 #include "ModelIndices.h"
 #include "Stats.h"
+#include "Script.h"
 #include "ModelInfo.h"
 #include "TxdStore.h"
 #include "BottomRadio3DS.h"
@@ -289,6 +290,15 @@ WheelSlotAt(int x, int y)
 
 /* CHEATS tab: two columns of three buttons. */
 enum { NUM_CHEATS = 6, HUD_CHEAT0 = 100 };
+enum { HUD_SAVE = 99 };
+
+static bool
+CanSave(void)
+{
+    CPlayerPed *player = FindPlayerPed();
+    return player && !player->bInVehicle && !CTheScripts::IsPlayerOnAMission() &&
+        !CPad::GetPad(0)->ArePlayerControlsDisabled();
+}
 static const char *const kCheatNames[NUM_CHEATS] = {
     "HEALTH", "ARMOR", "WEAPONS", "MONEY", "NO WANTED", "TANK" };
 
@@ -328,6 +338,8 @@ HudButtonAt(int x, int y)
 		if(kHudButtons[i].Contains(x, y))
 			return i;
 	}
+	if(sTab == TAB_MAP && x >= 256 && x < 318 && y >= 44 && y < 68)
+		return HUD_SAVE;
 	if(sTab == TAB_PAGER && CheatAt(x, y) >= 0)
         return HUD_CHEAT0 + CheatAt(x, y);
     if(sTab == TAB_WEAPONS){
@@ -393,6 +405,10 @@ HandleHudTouch(u32 held, u32 down, u32 up)
 				sHudRange = Min(sHudRange / 0.75f, 350.0f);
 			else if(sHudPressed == HUD_WEAPON)
 				sCycleWeapon = true;
+			else if(sHudPressed == HUD_SAVE){
+				if(CanSave())
+					FrontEndMenuManager.m_bActivateSaveMenu = true;
+			}
 			else if(sHudPressed >= HUD_CHEAT0)
                 RunCheat(sHudPressed - HUD_CHEAT0);
             else if(sHudPressed >= HUD_WHEEL0)
@@ -897,6 +913,10 @@ DrawMapTab(CPlayerPed *player)
 	DrawButton(kHudButtons[HUD_MAP], WaypointActive() ? "MAP*" : "MAP", sHudPressed == HUD_MAP);
 	DrawButton(kHudButtons[HUD_ZOOM_IN], "+", sHudPressed == HUD_ZOOM_IN);
 	DrawButton(kHudButtons[HUD_ZOOM_OUT], "-", sHudPressed == HUD_ZOOM_OUT);
+    // Save button under the STATS tab.
+    RoundBox(256.0f, 44.0f, 318.0f, 64.0f, sHudPressed == HUD_SAVE ? kPink : kPanel,
+        CanSave() ? kCyan : kPink);
+    HudText(287.0f, 48.0f, 0.34f, FONT_STANDARD, CanSave() ? kWhite : kPink, "SAVE");
     // Area name under the tabs.
     if(CHud::m_pZoneName){
         RoundBox(70.0f, 44.0f, 250.0f, 62.0f, kPanel, kCyan);

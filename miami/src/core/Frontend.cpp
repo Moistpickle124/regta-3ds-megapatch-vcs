@@ -5680,6 +5680,9 @@ CMenuManager::SwitchMenuOnAndOff()
 				!m_bShutDownFrontEndRequested && !m_bStartUpFrontEndRequested;
 
 			if (!instantPauseEntry && m_nCurrScreen != MENUPAGE_LOADING_IN_PROGRESS
+#ifdef _3DS
+ && !(m_bMenuActive && !m_bGameNotLoaded) // no black flash
+#endif
 #ifdef XBOX_MESSAGE_SCREEN
 				&& m_nCurrScreen != MENUPAGE_SAVING_IN_PROGRESS
 #endif
@@ -5725,10 +5728,15 @@ CMenuManager::SwitchMenuOnAndOff()
 					CMBlur::MotionBlurOpen(Scene.camera);
 				else
 					CMBlur::MotionBlurClose();
+#ifdef _3DS
+if (m_bGameNotLoaded)
+#endif
+{
 				DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255);
 				DoRWStuffEndOfFrame();
 				DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255);
 				DoRWStuffEndOfFrame();
+}
 				if (_InputMouseNeedsExclusive()) {
 					_InputShutdownMouse();
 					_InputInitialiseMouse(true);
@@ -5738,9 +5746,11 @@ CMenuManager::SwitchMenuOnAndOff()
 #ifdef FIX_BUGS
 				ThingsToDoBeforeLeavingPage();
 #endif
+#ifndef _3DS // freeze test
 				SaveSettings();
 #ifdef LOAD_INI_SETTINGS
 				SaveINIControllerSettings();
+#endif
 #endif
 				pControlEdit = nil;
 				pEditString = nil;
